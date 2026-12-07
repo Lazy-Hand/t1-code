@@ -164,6 +164,32 @@ export function isScratchProject(
   );
 }
 
+export function isBotProject(
+  project: { readonly workspaceRoot: string; readonly isBot?: true },
+  botsWorkspaceRoot: string | null | undefined,
+): boolean {
+  if (project.isBot === true) {
+    return true;
+  }
+  if (botsWorkspaceRoot == null) {
+    return false;
+  }
+  const normalizedRoot = normalizeProjectPathForComparison(botsWorkspaceRoot);
+  const normalizedProject = normalizeProjectPathForComparison(project.workspaceRoot);
+  if (normalizedRoot.length === 0 || normalizedProject.length <= normalizedRoot.length) {
+    return false;
+  }
+  const separator = preferredPathSeparator(normalizedRoot);
+  const prefix = normalizedRoot.endsWith(separator)
+    ? normalizedRoot
+    : `${normalizedRoot}${separator}`;
+  if (!normalizedProject.startsWith(prefix)) {
+    return false;
+  }
+  const remainder = normalizedProject.slice(prefix.length);
+  return remainder.length > 0 && !remainder.includes("/") && !remainder.includes("\\");
+}
+
 export function inferProjectTitleFromPath(value: string): string {
   const normalized = normalizeProjectPathForDispatch(value);
   const absolutePath = splitAbsolutePath(normalized);

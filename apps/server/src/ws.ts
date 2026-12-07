@@ -278,6 +278,8 @@ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import * as BotContextService from "./bots/BotContextService.ts";
+import * as BotService from "./bots/BotService.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
@@ -2010,6 +2012,8 @@ export const layerWsRpc = (
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const botContext = yield* BotContextService.BotContextService;
+      const botService = yield* BotService.BotService;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
@@ -2533,6 +2537,7 @@ export const layerWsRpc = (
             onNone: () => ({}),
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
+          botsWorkspaceRoot: botContext.botsRoot,
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
@@ -3903,6 +3908,58 @@ export const layerWsRpc = (
         [WS_METHODS.projectsCreateFromThread]: (input) =>
           threadWorkspace
             .promote(input)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+              ),
+            ),
+        [WS_METHODS.botsList]: () =>
+          botService.list.pipe(
+            Effect.map((bots) => ({ bots })),
+            Effect.mapError(
+              (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.botsGet]: (input) =>
+          botService.get(input).pipe(
+            Effect.map((bot) => ({ bot })),
+            Effect.mapError(
+              (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.botsCreate]: (input) =>
+          botService.create(input).pipe(
+            Effect.map((bot) => ({ bot })),
+            Effect.mapError(
+              (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.botsUpdateFiles]: (input) =>
+          botService.updateFiles(input).pipe(
+            Effect.map((bot) => ({ bot })),
+            Effect.mapError(
+              (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.botsEnsureHomeChat]: (input) =>
+          botService
+            .ensureHomeChat(input)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+              ),
+            ),
+        [WS_METHODS.botsConsolidateMemory]: (input) =>
+          botService
+            .consolidateMemory(input)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+              ),
+            ),
+        [WS_METHODS.botsDelete]: (input) =>
+          botService
+            .delete(input)
             .pipe(
               Effect.mapError(
                 (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),

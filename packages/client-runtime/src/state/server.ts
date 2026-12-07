@@ -2650,5 +2650,50 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId }) => environmentId,
       },
     }),
+    listBots: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:list",
+      tag: WS_METHODS.botsList,
+    }),
+    getBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:get",
+      tag: WS_METHODS.botsGet,
+    }),
+    createBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:create",
+      tag: WS_METHODS.botsCreate,
+      concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+    }),
+    updateBotFiles: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:update-files",
+      tag: WS_METHODS.botsUpdateFiles,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => `${environmentId}:${input.projectId}`,
+      },
+    }),
+    ensureBotHomeChat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:ensure-home-chat",
+      tag: WS_METHODS.botsEnsureHomeChat,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => `${environmentId}:${input.projectId}`,
+      },
+    }),
+    consolidateBotMemory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:consolidate-memory",
+      tag: WS_METHODS.botsConsolidateMemory,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => `${environmentId}:${input.projectId}`,
+      },
+    }),
+    deleteBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:delete",
+      tag: WS_METHODS.botsDelete,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => `${environmentId}:${input.projectId}`,
+      },
+    }),
   };
 }

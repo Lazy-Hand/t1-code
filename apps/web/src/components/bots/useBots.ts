@@ -1,0 +1,136 @@
+import {
+  derivePhysicalProjectKey,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react";
+
+import { toastManager } from "~/components/ui/toast";
+import { useClientSettings } from "~/hooks/useSettings";
+import { m } from "~/i18n/messages";
+import { buildPhysicalToLogicalProjectKeyMap } from "~/sidebarProjectGrouping";
+import { useProjects, useServerConfigs } from "~/state/entities";
+import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { buildThreadRouteParams } from "~/threadRoutes";
+
+export function formatFailureMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  if (typeof error === "string" && error.trim().length > 0) {
+    return error;
+  }
+  return m(msg("An unexpected error occurred."));
+}
+
+export function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+export function formatByteCount(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+export function useBotProjects(): ReadonlyArray<EnvironmentProject> {
+  const projects = useProjects();
+  return projects
+    .filter((project) => project.isBot === true)
+    .toSorted((a, b) => a.title.localeCompare(b.title));
+}
+
+export function useBotCapableEnvironmentIds(): ReadonlyArray<EnvironmentId> {
+  const connectedIds = useConnectedEnvironmentIds();
+  const configs = useServerConfigs();
+  return connectedIds.filter((id) => configs.get(id)?.botsWorkspaceRoot !== undefined);
+}
+
+export function useBotCommands() {
+  const navigate = useNavigate();
+  const projects = useProjects();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+
+  const listBots = useAtomCommand(serverEnvironment.listBots, { reportFailure: false });
+  const getBot = useAtomCommand(serverEnvironment.getBot, { reportFailure: false });
+  const createBot = useAtomCommand(serverEnvironment.createBot, { reportFailure: false });
+  const updateBotFiles = useAtomCommand(serverEnvironment.updateBotFiles, { reportFailure: false });
+  const ensureBotHomeChat = useAtomCommand(serverEnvironment.ensureBotHomeChat, {
+    reportFailure: false,
+  });
+  const consolidateBotMemory = useAtomCommand(serverEnvironment.consolidateBotMemory, {
+    reportFailure: false,
+  });
+  const deleteBot = useAtomCommand(serverEnvironment.deleteBot, { reportFailure: false });
+
+  const openThread = (environmentId: EnvironmentId, threadId: ThreadId) => {
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(environmentId, threadId)),
+    });
+  };
+
+  const openBotHomeChat = async (
+    target: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
+    options?: { readonly onNavigate?: () => void },
+  ) => {
+    const result = await ensureBotHomeChat({
+      environmentId: target.environmentId,
+      input: { projectId: target.projectId },
+    });
+    if (AsyncResult.isSuccess(result)) {
+      options?.onNavigate?.();
+      openThread(target.environmentId, result.value.threadId);
+      return true;
+    }
+    if (!isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not open bot home chat")),
+        description: formatFailureMessage(squashAtomCommandFailure(result)),
+      });
+    }
+    return false;
+  };
+
+  const openBotSettings = (
+    project: Pick<EnvironmentProject, "environmentId" | "id" | "workspaceRoot">,
+  ) => {
+    const mapping = buildPhysicalToLogicalProjectKeyMap({
+      projects,
+      settings: projectGroupingSettings,
+      primaryEnvironmentId,
+    });
+    const physicalKey = derivePhysicalProjectKey(project);
+    const projectKey = mapping.get(physicalKey) ?? physicalKey;
+    void navigate({
+      to: "/projects/$projectKey",
+      params: { projectKey },
+    });
+  };
+
+  return {
+    listBots,
+    getBot,
+    createBot,
+    updateBotFiles,
+    ensureBotHomeChat,
+    consolidateBotMemory,
+    deleteBot,
+    openThread,
+    openBotHomeChat,
+    openBotSettings,
+  };
+}

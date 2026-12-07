@@ -138,6 +138,8 @@ import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import * as BotContextService from "./bots/BotContextService.ts";
+import * as BotService from "./bots/BotService.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
@@ -1625,6 +1627,8 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
     supported: true,
   }),
   Layer.mock(BackgroundPolicy.BackgroundPolicy)({}),
+  Layer.mock(BotContextService.BotContextService)({ botsRoot: "/unused/bots" }),
+  Layer.mock(BotService.BotService)({}),
   Layer.mock(CheckpointDiffQuery.CheckpointDiffQuery)({}),
   Layer.mock(NativeChildWorkQuery.NativeChildWorkQuery)({}),
   Layer.mock(CommandOutputHub.CommandOutputHub)({}),

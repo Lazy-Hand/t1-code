@@ -64,6 +64,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -1933,6 +1934,28 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+  actionItems.push(
+    {
+      kind: "action",
+      value: "action:bots",
+      searchTerms: ["bots", "bot", "persona", "memory", "soul", "assistant"],
+      title: gt`Open bots`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/bots" });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:new-bot",
+      searchTerms: ["new bot", "create bot", "persona", "memory"],
+      title: gt`New bot`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/bots", search: { new: true } });
+      },
+    },
+  );
 
   actionItems.push({
     kind: "action",

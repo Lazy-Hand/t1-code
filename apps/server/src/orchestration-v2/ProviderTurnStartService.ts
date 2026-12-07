@@ -50,6 +50,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as BotContextService from "../bots/BotContextService.ts";
 import {
   makeRestoreMissingWorktree,
   ThreadWorktreeRestore,
@@ -418,6 +419,7 @@ export const layer: Layer.Layer<
   | TurnItemPositionStore.TurnItemPositionStoreV2
   | TaskFolders.TaskFolders
   | ThreadWorktreeRestore
+  | BotContextService.BotContextService
 > = Layer.effect(
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
@@ -437,6 +439,7 @@ export const layer: Layer.Layer<
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+    const botContext = yield* BotContextService.BotContextService;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -2643,6 +2646,19 @@ export const layer: Layer.Layer<
             persist: persistHandoff,
           });
           if (!(yield* isCurrentAttemptInStatus("running"))) return;
+          const compactionCount = projection.turnItems.filter(
+            (item) => item.type === "compaction",
+          ).length;
+          const botDelivery =
+            compact || slashCommand || (turnInput.resume && userText === "")
+              ? { context: "", commit: (_acceptedNativeId?: string | null) => Effect.void }
+              : yield* botContext.prepareTurnContext({
+                  threadId: projection.thread.id,
+                  projectId: projection.thread.projectId,
+                  providerThreadId: targetThread.id,
+                  nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
+                  compactionCount,
+                });
           const start = compact ? session.compactThread! : session.startTurn;
           // Like history, the side chat context waits for a turn that sends a prompt.
           const sideChatContext =
@@ -2658,7 +2674,7 @@ export const layer: Layer.Layer<
             ),
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, restartNote]
+          const context = [botDelivery.context, delivery.context, sideChatContext, restartNote]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -2723,6 +2739,7 @@ export const layer: Layer.Layer<
               yield* Effect.forEach(
                 [
                   delivery.delivered,
+                  botDelivery.commit(nativeThreadId ?? null),
                   ...(sideChatContext === "" ||
                   sideChatHandoff === undefined ||
                   nativeThreadId == null

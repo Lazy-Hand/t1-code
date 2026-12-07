@@ -156,6 +156,8 @@ import * as ProcessRunner from "../src/processRunner.ts";
 import * as AgentSessionImporter from "../src/project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../src/project/AgentSessionScanner.ts";
 import * as ManagedProjectFolders from "../src/project/ManagedProjectFolders.ts";
+import * as BotContextService from "../src/bots/BotContextService.ts";
+import * as BotService from "../src/bots/BotService.ts";
 import * as ProjectCloneTracker from "../src/project/ProjectCloneTracker.ts";
 import * as ProjectEnrichmentService from "../src/project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.ts";
@@ -1447,6 +1449,10 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
           scratchRoot: Effect.succeedNone,
           namedProjectsRoot: terminalCwd,
         }),
+        Layer.mock(BotContextService.BotContextService)({
+          botsRoot: `${terminalCwd}/bots`,
+        }),
+        Layer.mock(BotService.BotService)({}),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
           getProviders: Effect.succeed(initialProviders),
           streamChanges: Stream.fromQueue(providerChanges),

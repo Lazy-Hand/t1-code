@@ -76,6 +76,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
+import * as BotContextService from "../bots/BotContextService.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
@@ -257,6 +258,11 @@ function startWithMissingWorktree(
         }),
         Layer.mock(RunExecutionService.RunExecutionServiceV2)({ startRootRun }),
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
+        Layer.mock(BotContextService.BotContextService)({
+          botsRoot: "/unused/bots",
+          prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          invalidateProject: () => Effect.void,
+        }),
       ),
     ),
   );
@@ -1523,6 +1529,11 @@ function makeLocalCommandHarness(input: {
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({
           resolve: resolveRuntimePolicy,
         }),
+        Layer.mock(BotContextService.BotContextService)({
+          botsRoot: "/unused/bots",
+          prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          invalidateProject: () => Effect.void,
+        }),
       ),
     ),
   );
@@ -1579,6 +1590,11 @@ function layerStartEffectWorker(
       Layer.mergeAll(
         harness.layer,
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
+        Layer.mock(BotContextService.BotContextService)({
+          botsRoot: "/unused/bots",
+          prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          invalidateProject: () => Effect.void,
+        }),
         Layer.mock(ProviderTurnControlService.ProviderTurnControlServiceV2)(control),
         Layer.mock(RunFinalizationService.RunFinalizationService)({}),
         Layer.mock(CheckpointRollbackService.CheckpointRollbackServiceV2)({}),

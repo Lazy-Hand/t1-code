@@ -515,6 +515,22 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  BotsConsolidateMemoryInput,
+  BotsConsolidateMemoryResult,
+  BotsCreateInput,
+  BotsCreateResult,
+  BotsDeleteInput,
+  BotsDeleteResult,
+  BotsEnsureHomeChatInput,
+  BotsEnsureHomeChatResult,
+  BotsGetInput,
+  BotsGetResult,
+  BotsListInput,
+  BotsListResult,
+  BotsUpdateFilesInput,
+  BotsUpdateFilesResult,
+} from "./bot.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -528,6 +544,14 @@ export const WS_METHODS = {
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
+
+  botsList: "bots.list",
+  botsGet: "bots.get",
+  botsCreate: "bots.create",
+  botsUpdateFiles: "bots.updateFiles",
+  botsEnsureHomeChat: "bots.ensureHomeChat",
+  botsConsolidateMemory: "bots.consolidateMemory",
+  botsDelete: "bots.delete",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1832,6 +1856,48 @@ const WsThreadsMoveWorkspaceRpc = Rpc.make(WS_METHODS.threadsMoveWorkspace, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsListRpc = Rpc.make(WS_METHODS.botsList, {
+  payload: BotsListInput,
+  success: BotsListResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsGetRpc = Rpc.make(WS_METHODS.botsGet, {
+  payload: BotsGetInput,
+  success: BotsGetResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsCreateRpc = Rpc.make(WS_METHODS.botsCreate, {
+  payload: BotsCreateInput,
+  success: BotsCreateResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsUpdateFilesRpc = Rpc.make(WS_METHODS.botsUpdateFiles, {
+  payload: BotsUpdateFilesInput,
+  success: BotsUpdateFilesResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsEnsureHomeChatRpc = Rpc.make(WS_METHODS.botsEnsureHomeChat, {
+  payload: BotsEnsureHomeChatInput,
+  success: BotsEnsureHomeChatResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsConsolidateMemoryRpc = Rpc.make(WS_METHODS.botsConsolidateMemory, {
+  payload: BotsConsolidateMemoryInput,
+  success: BotsConsolidateMemoryResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteRpc = Rpc.make(WS_METHODS.botsDelete, {
+  payload: BotsDeleteInput,
+  success: BotsDeleteResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2856,6 +2922,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsBotsListRpc,
+  WsBotsGetRpc,
+  WsBotsCreateRpc,
+  WsBotsUpdateFilesRpc,
+  WsBotsEnsureHomeChatRpc,
+  WsBotsConsolidateMemoryRpc,
+  WsBotsDeleteRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

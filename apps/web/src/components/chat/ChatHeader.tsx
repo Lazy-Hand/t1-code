@@ -16,7 +16,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -28,8 +28,10 @@ import {
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
+import { BotMemoryDrawer } from "../bots/BotMemoryDrawer";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { readLocalApi } from "~/localApi";
 import { useProjects } from "../../state/entities";
@@ -117,6 +119,11 @@ export const ChatHeader = memo(function ChatHeader({
     environmentId: EnvironmentId;
     title: string;
   } | null>(null);
+  const [memoryDrawerProjectKey, setMemoryDrawerProjectKey] = useState<string | null>(null);
+  const activeBotProjectKey =
+    activeProject?.isBot === true ? `${activeProject.environmentId}:${activeProject.id}` : null;
+  const memoryDrawerOpen =
+    activeBotProjectKey !== null && memoryDrawerProjectKey === activeBotProjectKey;
   if (
     renaming !== null &&
     (renaming.threadId !== activeThreadId ||
@@ -427,7 +434,30 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {activeProject?.isBot === true ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={() => setMemoryDrawerProjectKey(activeBotProjectKey)}
+        >
+          <BrainIcon />
+          <T context="bot memory button">Memory</T>
+        </Button>
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {activeProject?.isBot === true && memoryDrawerOpen ? (
+        <BotMemoryDrawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setMemoryDrawerProjectKey(null);
+          }}
+          environmentId={activeProject.environmentId}
+          projectId={activeProject.id}
+          projectTitle={activeProject.title}
+          workspaceRoot={activeProject.workspaceRoot}
+        />
+      ) : null}
     </div>
   );
 });

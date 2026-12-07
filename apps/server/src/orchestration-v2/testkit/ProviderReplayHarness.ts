@@ -59,6 +59,7 @@ import * as ProviderSwitchService from "../ProviderSwitchService.ts";
 import * as ProviderTurnControlService from "../ProviderTurnControlService.ts";
 import * as ProviderTurnStartService from "../ProviderTurnStartService.ts";
 import * as ProviderTurnStartServiceTestkit from "../ProviderTurnStartService.testkit.ts";
+import * as BotContextService from "../../bots/BotContextService.ts";
 import * as McpAppModelContext from "../../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../../preview/PreviewAgentActivity.ts";
 import * as RunExecutionService from "../RunExecutionService.ts";
@@ -500,6 +501,11 @@ export function layerWithRegistry<Error>(
           pendingSetup: () => Effect.undefined,
           setupDone: () => Effect.void,
           runSetupOnce: (_worktreePath, setup) => setup,
+        }),
+        Layer.mock(BotContextService.BotContextService)({
+          botsRoot: "/unused/bots",
+          prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          invalidateProject: () => Effect.void,
         }),
       ),
     ),
