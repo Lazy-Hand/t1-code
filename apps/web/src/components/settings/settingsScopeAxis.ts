@@ -77,8 +77,10 @@ export function projectScopeMenuGroups(
   search: Pick<SettingsScopeSearch, "machine">,
 ) {
   const { machine } = search;
-  if (machine === undefined) return groups;
-  return groups.filter((group) =>
+  // Bot workspaces are projects on the server; they are managed from Settings > Bots.
+  const projects = groups.filter((group) => group.isBot !== true);
+  if (machine === undefined) return projects;
+  return projects.filter((group) =>
     group.memberProjects.some((member) => member.environmentId === machine),
   );
 }
