@@ -1498,6 +1498,9 @@ importers:
       katex:
         specifier: ^0.18.2
         version: 0.18.10
+      kubai-icons-react:
+        specifier: ^0.21.1
+        version: 0.21.1(react@19.3.0)
       lucide-react:
         specifier: ^0.564.0
         version: 0.564.0(react@19.3.0)
@@ -12153,6 +12156,14 @@ packages:
 
   koffi@3.3.6:
     resolution: {integrity: sha512-pPqCZg8o4laLvzxySGEju/T1Fd+eCJTVnJmcH6h1u98HFRoBQ9EokNuBSj3NxIQdzkEPRxPnHKjhBVkLeB+X0g==}
+
+  kubai-icons-react@0.21.1:
+    resolution: {integrity: sha512-GPTY2zAAczlDe+Y0eA9evnyHTTWgoU7if/il0lxH48Kp5jbpUT/dKuG44vVBPPPBE0vyi7lmJnrqHCrWOvARjg==}
+    peerDependencies:
+      react: '>=18'
+
+  kubai-icons@0.21.1:
+    resolution: {integrity: sha512-9fMhA888RTsp64e0gZPADjKGCOnlK9yQRfUFi1zkMJrc9Puf7b+aCwtxdSPfhAWDPRxySo4HHRyBq8zC3s7BJg==}
 
   lan-network@0.2.1:
     resolution: {integrity: sha512-ONPnazC96VKDntab9j9JKwIWhZ4ZUceB4A9Epu4Ssg0hYFmtHZSeQ+n15nIwTFmcBUKtExOer8WTJ4GF9MO64A==}
@@ -24398,6 +24409,13 @@ snapshots:
       '@koromix/koffi-win32-arm64': 3.3.6
       '@koromix/koffi-win32-ia32': 3.3.6
       '@koromix/koffi-win32-x64': 3.3.6
+
+  kubai-icons-react@0.21.1(react@19.3.0):
+    dependencies:
+      kubai-icons: 0.21.1
+      react: 19.3.0
+
+  kubai-icons@0.21.1: {}
 
   lan-network@0.2.1: {}
 

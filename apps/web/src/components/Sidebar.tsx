@@ -1157,7 +1157,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const allThreads = useQuietThreadShells(isSearchingThreads);
+  // Bot conversations list under their bot in the Bots section, never among project threads.
+  const threads = allThreads.filter(
+    (thread) => projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.isBot !== true,
+  );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0

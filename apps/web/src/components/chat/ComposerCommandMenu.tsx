@@ -1,3 +1,4 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
@@ -8,6 +9,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ProjectEntry,
+  type ProjectId,
   type ProviderDriverKind,
   type ProviderInstanceId,
   type PullRequestContextMetadata,
@@ -17,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 import {
   BlocksIcon,
+  BotIcon,
   FolderIcon,
   MessagesSquareIcon,
   PackageIcon,
@@ -28,11 +31,13 @@ import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
+import { useProject } from "~/state/entities";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { ProjectFavicon } from "../ProjectFavicon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
@@ -90,6 +95,14 @@ export type ComposerCommandItem =
       type: "environment";
       environmentId: EnvironmentId;
       machine: EnvironmentMachineKind;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "bot";
+      environmentId: EnvironmentId;
+      projectId: ProjectId;
       label: string;
       description: string;
     }
@@ -348,6 +361,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           className="size-4 shrink-0 text-secondary-label"
         />
       ) : null}
+      {props.item.type === "bot" ? (
+        <BotCommandMenuIcon
+          environmentId={props.item.environmentId}
+          projectId={props.item.projectId}
+        />
+      ) : null}
       {props.item.type === "model" ? (
         <ProviderInstanceIcon
           driverKind={props.item.driverKind}
@@ -400,6 +419,15 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     </CommandItem>
   );
 });
+
+function BotCommandMenuIcon(props: { environmentId: EnvironmentId; projectId: ProjectId }) {
+  const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
+  return project ? (
+    <ProjectFavicon project={project} className="size-4 shrink-0" />
+  ) : (
+    <BotIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+  );
+}
 
 export function composerSuggestionOptionId(listId: string, itemId: string): string {
   // JSON escapes lone UTF-16 surrogates before URI encoding without losing identity.

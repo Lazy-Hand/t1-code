@@ -4,6 +4,7 @@ import {
   threadPullRequestKeyOf,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import {
+  matchComposerBotItems,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
@@ -69,6 +70,7 @@ export function useComposerMenuItems({
   environmentId,
   linkedEnvironments,
   gitCwd,
+  activeProjectId,
   activeThreadId,
   pullRequestProjectId,
   pullRequestRepository,
@@ -89,6 +91,7 @@ export function useComposerMenuItems({
   readonly environmentId: EnvironmentId;
   readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly gitCwd: string | null;
+  readonly activeProjectId?: ProjectId | null;
   readonly activeThreadId: ThreadId | null;
   readonly pullRequestProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
@@ -214,6 +217,17 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        ...(questionAttachmentTarget === null
+          ? matchComposerBotItems(
+              {
+                projects,
+                environmentId,
+                excludeProjectId: activeProjectId ?? null,
+                query: composerTrigger.query,
+              },
+              messages,
+            )
+          : []),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,

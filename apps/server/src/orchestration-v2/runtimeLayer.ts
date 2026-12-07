@@ -213,6 +213,7 @@ const layerProviderTurnControlServiceProvided = ProviderTurnControlService.layer
       McpAppModelContext.layer,
       ProjectionStore.layer,
       layerProviderSessionManagerProvided,
+      BotContextService.layer,
     ),
   ),
 );

@@ -73,6 +73,7 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import * as BotContextService from "../bots/BotContextService.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import { liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -2495,6 +2496,205 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.equal(request.modelSelection.instanceId, altInstanceId);
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
+  );
+
+  it.effect(
+    "delegates to a mentioned bot with its default model, SOUL/MEMORY context, and explicit override",
+    () =>
+      Effect.gen(function* () {
+        const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+        const botProjectId = ProjectId.make("bot:reviewer");
+        const regularProjectId = ProjectId.make("proj:regular");
+        const dispatched = yield* Ref.make<ReadonlyArray<unknown>>([]);
+        const task = {
+          id: taskId,
+          threadId: parentThreadId,
+          runId: parentRunId,
+          parentNodeId,
+          origin: "app_owned",
+          createdBy: "agent",
+          driver: ProviderDriverKind.make("claudeAgent"),
+          providerInstanceId: claudeInstanceId,
+          providerThreadId: null,
+          childThreadId,
+          nativeTaskRef: null,
+          prompt: "Review",
+          title: "Code Reviewer: Check auth",
+          model: "claude-sonnet-4-5",
+          status: "running",
+          result: null,
+          startedAt: null,
+          completedAt: null,
+        };
+        const botProject = {
+          id: botProjectId,
+          title: "Code Reviewer",
+          workspaceRoot: "/tmp/bots/reviewer",
+          defaultModelSelection: {
+            instanceId: claudeInstanceId,
+            model: "claude-sonnet-4-5",
+          },
+        } as unknown as Project;
+        const botProjectWithoutDefault = {
+          id: botProjectId,
+          title: "Code Reviewer",
+          workspaceRoot: "/tmp/bots/reviewer",
+        } as unknown as Project;
+        let botDefaultEnabled = true;
+
+        const makeLayer = () => {
+          const deps = Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              hasReceipt: () => Effect.succeed(false),
+              getThreadRecords: (threadId) =>
+                Effect.succeed(
+                  threadId === parentThreadId ? parentProjection([task]) : childProjection,
+                ),
+              isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+              assertProviderInstanceEnabled: () => Effect.void,
+              dispatch: (command) =>
+                Ref.update(dispatched, (commands) => [...commands, command]).pipe(
+                  Effect.as({
+                    sequence: 1,
+                    storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
+                  } as never),
+                ),
+            }),
+            ServerSettings.layerTest({
+              projectSettingsOverrides: botDefaultEnabled
+                ? {
+                    [botProjectId]: {
+                      defaultModelSelection: {
+                        instanceId: claudeInstanceId,
+                        model: "claude-sonnet-4-5",
+                      },
+                    },
+                  }
+                : {},
+            }),
+            providerRegistryLayer([
+              providerSnapshot({
+                instanceId: codexInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+              providerSnapshot({
+                instanceId: claudeInstanceId,
+                driver: ProviderDriverKind.make("claudeAgent"),
+                model: "claude-sonnet-4-5",
+              }),
+            ]),
+            adapterRegistryLayer([codexInstanceId, claudeInstanceId]),
+            Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+            Layer.mock(SecretRequests.SecretRequests)({}),
+            Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+            Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+            Layer.mock(BotContextService.BotContextService)({
+              botsRoot: "/tmp/bots",
+              prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+              prepareMentionedBotsContext: () => Effect.succeed(""),
+              loadDelegatedBotContext: (id) =>
+                Effect.succeed(
+                  id === botProjectId
+                    ? Option.some({
+                        project: botDefaultEnabled ? botProject : botProjectWithoutDefault,
+                        slug: "code-reviewer",
+                        title: "Code Reviewer",
+                        purpose: "Catch bugs",
+                        contextBlock: "<bot_identity>Code Reviewer SOUL</bot_identity>",
+                      })
+                    : Option.none(),
+                ),
+              invalidateProject: () => Effect.void,
+            }),
+          );
+          return layerOrchestratorService.pipe(Layer.provide(deps));
+        };
+
+        // 1. Omitted target picks the bot's configured default model and prepends its persona/memory.
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* service.delegateTask(scope, {
+            botProjectId,
+            task: "Audit auth.ts",
+            mode: "async",
+            clientRequestId: "delegate-bot-default",
+          });
+          // Explicit target model/provider overrides the bot's default while still injecting context.
+          yield* service.delegateTask(scope, {
+            botProjectId,
+            task: "Audit auth.ts",
+            target: { providerInstanceId: codexInstanceId, model: "gpt-5.4" },
+            title: "Custom Title",
+            mode: "async",
+            clientRequestId: "delegate-bot-override",
+          });
+          // Rejects non-bot project ids.
+          const nonBotErr = yield* service
+            .delegateTask(scope, {
+              botProjectId: regularProjectId,
+              task: "Audit auth.ts",
+              mode: "async",
+              clientRequestId: "delegate-non-bot",
+            })
+            .pipe(Effect.flip);
+          assert.equal(nonBotErr.code, "invalid_request");
+
+          // Rejects combining botProjectId with remote environmentId.
+          const remoteErr = yield* service
+            .delegateTask(scope, {
+              botProjectId,
+              task: "Audit auth.ts",
+              target: { environmentId: EnvironmentId.make("env-remote") },
+              mode: "async",
+              clientRequestId: "delegate-bot-remote",
+            })
+            .pipe(Effect.flip);
+          assert.equal(remoteErr.code, "invalid_request");
+        }).pipe(Effect.provide(makeLayer()));
+
+        // 2. Falls back to parent model when the bot has no project-level default model override.
+        botDefaultEnabled = false;
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* service.delegateTask(scope, {
+            botProjectId,
+            task: "Fallback check",
+            mode: "async",
+            clientRequestId: "delegate-bot-fallback",
+          });
+        }).pipe(Effect.provide(makeLayer()));
+
+        const commands = yield* Ref.get(dispatched);
+        assert.equal(commands.length, 3);
+        const first = commands[0] as {
+          task: string;
+          title?: string;
+          modelSelection: { instanceId: string; model: string };
+        };
+        assert.include(first.task, "<bot_identity>Code Reviewer SOUL</bot_identity>");
+        assert.include(first.task, "Audit auth.ts");
+        assert.equal(first.title, "Code Reviewer: Audit auth.ts");
+        assert.deepEqual(first.modelSelection, {
+          instanceId: claudeInstanceId,
+          model: "claude-sonnet-4-5",
+        });
+
+        const second = commands[1] as typeof first;
+        assert.equal(second.title, "Custom Title");
+        assert.deepEqual(second.modelSelection, {
+          instanceId: codexInstanceId,
+          model: "gpt-5.4",
+        });
+
+        const third = commands[2] as typeof first;
+        assert.deepEqual(third.modelSelection, {
+          instanceId: codexInstanceId,
+          model: "gpt-5.4",
+        });
+      }),
   );
 
   it.effect.each(["async", "wait"] as const)(

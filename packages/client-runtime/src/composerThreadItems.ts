@@ -2,6 +2,7 @@ import {
   isListedThreadLineage,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProjectId,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -17,7 +18,7 @@ const COMPOSER_THREAD_RESULT_LIMIT = 5;
 
 export type ComposerProjectCandidate = Pick<
   EnvironmentProject,
-  "id" | "environmentId" | "title" | "workspaceRoot" | "archivedAt" | "isScratch"
+  "id" | "environmentId" | "title" | "workspaceRoot" | "archivedAt" | "isScratch" | "isBot"
 >;
 
 export function matchComposerProjectItems(input: {
@@ -33,6 +34,7 @@ export function matchComposerProjectItems(input: {
         project.environmentId === input.environmentId &&
         !project.archivedAt &&
         !project.isScratch &&
+        !project.isBot &&
         // Match the project's own folder; its parent folders are shared with every other project.
         (foldSearchQuery(project.title).includes(query) ||
           foldSearchQuery(fileBasename(project.workspaceRoot)).includes(query)),
@@ -45,6 +47,68 @@ export function matchComposerProjectItems(input: {
       label: project.title,
       description: project.workspaceRoot,
     }));
+}
+
+export type ComposerBotCandidate = Pick<
+  EnvironmentProject,
+  "id" | "environmentId" | "title" | "workspaceRoot" | "archivedAt" | "isBot"
+>;
+
+export interface ComposerBotItem {
+  readonly id: string;
+  readonly type: "bot";
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly label: string;
+  readonly description: string;
+}
+
+/**
+ * Bots on the current machine offered via `@` so another chat can pull in the bot's
+ * persona/memory or delegate independent work to it.
+ */
+export function matchComposerBotItems(
+  input: {
+    projects: ReadonlyArray<ComposerBotCandidate>;
+    environmentId: EnvironmentId;
+    excludeProjectId?: ProjectId | null;
+    query: string;
+  },
+  resolve: M = mFallback,
+): ComposerBotItem[] {
+  const query = foldSearchQuery(input.query);
+  const candidates = input.projects.filter(
+    (project) =>
+      project.environmentId === input.environmentId &&
+      project.isBot === true &&
+      !project.archivedAt &&
+      project.id !== input.excludeProjectId,
+  );
+  if (candidates.length === 0) return [];
+  const matched =
+    query.length === 0
+      ? [...candidates].sort((left, right) => left.title.localeCompare(right.title))
+      : candidates
+          .filter(
+            (project) =>
+              foldSearchQuery(project.title).includes(query) ||
+              foldSearchQuery(fileBasename(project.workspaceRoot)).includes(query) ||
+              "bot".includes(query),
+          )
+          .sort((left, right) => {
+            const leftPrefix = foldSearchQuery(left.title).startsWith(query) ? 0 : 1;
+            const rightPrefix = foldSearchQuery(right.title).startsWith(query) ? 0 : 1;
+            if (leftPrefix !== rightPrefix) return leftPrefix - rightPrefix;
+            return left.title.localeCompare(right.title);
+          });
+  return matched.slice(0, 5).map((project) => ({
+    id: `bot:${project.environmentId}:${project.id}`,
+    type: "bot",
+    environmentId: project.environmentId,
+    projectId: project.id,
+    label: project.title,
+    description: resolve(msg({ context: "noun, search result type" })`Bot`),
+  }));
 }
 
 export type ComposerThreadCandidate = ThreadSearchShell &

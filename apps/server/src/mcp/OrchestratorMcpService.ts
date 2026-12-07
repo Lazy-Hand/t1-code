@@ -119,6 +119,7 @@ import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTit
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as BotContextService from "../bots/BotContextService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -135,11 +136,13 @@ import {
 import * as Metrics from "../observability/Metrics.ts";
 import {
   interactionModeRank,
+  providerOptionDescriptors,
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
   runtimeModeRank,
   taskPrompt,
+  withoutAgentModePicks,
 } from "./delegatedTaskModes.ts";
 import {
   assertTargetWithinLimits,
@@ -1470,6 +1473,7 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const botContextOption = yield* Effect.serviceOption(BotContextService.BotContextService);
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3082,6 +3086,12 @@ const make = Effect.gen(function* () {
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
+      if (input.botProjectId !== undefined && environmentId !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          "Bot delegation runs on this environment. Omit target.environmentId.",
+        );
+      }
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
@@ -3119,6 +3129,62 @@ const make = Effect.gen(function* () {
         );
       }
       const providers = yield* loadProviders;
+      let delegatedBot: BotContextService.DelegatedBotContext | undefined;
+      let effectiveTarget = input.target;
+      if (input.botProjectId !== undefined) {
+        if (Option.isNone(botContextOption)) {
+          return yield* failure("invalid_request", "Bot delegation is unavailable on this server.");
+        }
+        const loadedBot = yield* botContextOption.value.loadDelegatedBotContext(input.botProjectId);
+        if (Option.isNone(loadedBot)) {
+          return yield* failure(
+            "invalid_request",
+            `Bot project ${input.botProjectId} was not found.`,
+          );
+        }
+        delegatedBot = loadedBot.value;
+        if (
+          input.target?.providerInstanceId === undefined &&
+          input.target?.driverKind === undefined &&
+          input.target?.model === undefined
+        ) {
+          const settings = yield* serverSettings.getSettings.pipe(
+            Effect.mapError(() =>
+              failure("orchestration_error", "Unable to read server settings."),
+            ),
+          );
+          const resolvedBotSettings = resolveProjectSettings(
+            settings,
+            delegatedBot.project.id,
+            delegatedBot.project,
+          );
+          const botDefaultSelection =
+            resolvedBotSettings.sources.defaultModelSelection === "project"
+              ? resolvedBotSettings.settings.defaultModelSelection
+              : null;
+          if (botDefaultSelection !== null) {
+            const botProvider = providers.find(
+              (candidate) => candidate.instanceId === botDefaultSelection.instanceId,
+            );
+            const rawBotOptions =
+              input.target?.options === undefined ? botDefaultSelection.options : undefined;
+            const inheritedBotOptions =
+              rawBotOptions === undefined
+                ? undefined
+                : parent.thread.runtimeMode === "full-access"
+                  ? rawBotOptions
+                  : withoutAgentModePicks(rawBotOptions, providerOptionDescriptors(botProvider));
+            effectiveTarget = {
+              ...input.target,
+              providerInstanceId: botDefaultSelection.instanceId,
+              model: botDefaultSelection.model,
+              ...(inheritedBotOptions !== undefined && inheritedBotOptions.length > 0
+                ? { options: [...inheritedBotOptions] }
+                : {}),
+            };
+          }
+        }
+      }
       const key = yield* requestKey(input.clientRequestId);
       const commandId = stableCommandId({
         scope,
@@ -3128,12 +3194,20 @@ const make = Effect.gen(function* () {
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const target = yield* resolveTargetRechecking({
         parent,
-        target: input.target,
+        target: effectiveTarget,
         providers,
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
+      const effectiveTitle =
+        title ??
+        (delegatedBot === undefined
+          ? undefined
+          : promptTitle(`${delegatedBot.title}: ${input.task}`));
+      const baseTask = taskPrompt(input);
+      const effectiveTask =
+        delegatedBot === undefined ? baseTask : `${delegatedBot.contextBlock}\n\n${baseTask}`;
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3230,8 +3304,8 @@ const make = Effect.gen(function* () {
               parentThreadId: scope.thread.threadId,
               parentRunId: parentRun.id,
               parentNodeId,
-              task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
+              task: effectiveTask,
+              ...(effectiveTitle === undefined ? {} : { title: effectiveTitle }),
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,

@@ -5,6 +5,7 @@ import {
 import type {
   EnvironmentId,
   EnvironmentMachineKind,
+  ProjectId,
   PullRequestContextMetadata,
   ScopedThreadRef,
   ServerProviderSkill,
@@ -54,6 +55,14 @@ export type ComposerCommandItem =
       readonly type: "environment";
       readonly environmentId: EnvironmentId;
       readonly machine: EnvironmentMachineKind;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      readonly type: "bot";
+      readonly environmentId: EnvironmentId;
+      readonly projectId: ProjectId;
       readonly label: string;
       readonly description: string;
     }
@@ -137,6 +146,8 @@ function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
       return "text.bubble";
     case "environment":
       return ENVIRONMENT_MACHINE_SYMBOLS[item.machine];
+    case "bot":
+      return "robot";
   }
 }
 

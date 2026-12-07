@@ -2,6 +2,7 @@ import {
   DEFAULT_BOT_MAX_MEMORY_BYTES,
   DEFAULT_BOT_MAX_SOUL_BYTES,
   type BotTemplateId,
+  type ProjectId,
 } from "@t3tools/contracts";
 import { newProjectFolderName, normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import type * as Path from "effect/Path";
@@ -262,6 +263,113 @@ export function buildBotContextBlock(input: {
   ];
 
   return sections.join("\n\n");
+}
+
+function buildBotPersonaAndMemorySections(input: {
+  readonly slug: string;
+  readonly title: string;
+  readonly purpose: string;
+  readonly soul: string;
+  readonly memory: string;
+  readonly memoryFiles: ReadonlyArray<string>;
+  readonly archiveHeading: string;
+  readonly maxSoulBytes?: number;
+  readonly maxMemoryBytes?: number;
+}) {
+  const maxSoulBytes = input.maxSoulBytes ?? DEFAULT_BOT_MAX_SOUL_BYTES;
+  const maxMemoryBytes = input.maxMemoryBytes ?? DEFAULT_BOT_MAX_MEMORY_BYTES;
+  const soul = truncateUtf8(quoteSlashCommands(input.soul.trim()), maxSoulBytes);
+  const memory = truncateUtf8(quoteSlashCommands(input.memory.trim()), maxMemoryBytes);
+  const archiveListing =
+    input.memoryFiles.length > 0
+      ? input.memoryFiles.map((file) => `- memory/${file}`).join("\n")
+      : "- (none yet)";
+
+  return {
+    identitySection: [
+      `<bot_identity slug="${input.slug}" title="${escapeXml(input.title)}">`,
+      ...(input.purpose.trim() ? [`Purpose: ${quoteSlashCommands(input.purpose.trim())}`, ""] : []),
+      soul.text || "(SOUL.md is empty.)",
+      ...(soul.truncated
+        ? ["\n[SOUL.md truncated at byte limit; read SOUL.md directly if needed.]"]
+        : []),
+      "</bot_identity>",
+    ].join("\n"),
+    memorySection: [
+      "<bot_memory>",
+      memory.text || "(MEMORY.md is empty.)",
+      ...(memory.truncated
+        ? [
+            "\n[MEMORY.md truncated at byte limit; read MEMORY.md directly and archive older entries to memory/*.md.]",
+          ]
+        : []),
+      "",
+      input.archiveHeading,
+      archiveListing,
+      "</bot_memory>",
+    ].join("\n"),
+  };
+}
+
+export function buildMentionedBotContextBlock(input: {
+  readonly projectId: ProjectId;
+  readonly slug: string;
+  readonly title: string;
+  readonly purpose: string;
+  readonly workspaceRoot: string;
+  readonly soul: string;
+  readonly memory: string;
+  readonly memoryFiles: ReadonlyArray<string>;
+  readonly maxSoulBytes?: number;
+  readonly maxMemoryBytes?: number;
+}): string {
+  const { identitySection, memorySection } = buildBotPersonaAndMemorySections({
+    ...input,
+    archiveHeading: "Available archive files in bot workspace:",
+  });
+  return [
+    `<mentioned_bot project_id="${escapeXml(input.projectId)}" slug="${escapeXml(input.slug)}" title="${escapeXml(input.title)}" workspace_root="${escapeXml(input.workspaceRoot)}">`,
+    identitySection,
+    "",
+    memorySection,
+    "",
+    "<mentioned_bot_protocol>",
+    `- The user @-mentioned this bot in the current project chat. Your working directory is the current project, not the bot's folder (\`${input.workspaceRoot}\`).`,
+    `- Adopt this bot's persona and memory directly when answering if requested, or call \`delegate_task\` with \`botProjectId: ${JSON.stringify(input.projectId)}\` to run this bot as an independent worker in this project using its persona, memory, and default model (you do not need to copy its SOUL.md or MEMORY.md into \`task\`).`,
+    `- Only modify the bot's persistent memory (\`${input.workspaceRoot}/${BOT_MEMORY_FILENAME}\` or \`${input.workspaceRoot}/${BOT_MEMORY_DIRNAME}/*.md\`) if the user explicitly asks you to save something to this bot's memory.`,
+    "</mentioned_bot_protocol>",
+    "</mentioned_bot>",
+  ].join("\n");
+}
+
+export function buildDelegatedBotContextBlock(input: {
+  readonly projectId: ProjectId;
+  readonly slug: string;
+  readonly title: string;
+  readonly purpose: string;
+  readonly workspaceRoot: string;
+  readonly soul: string;
+  readonly memory: string;
+  readonly memoryFiles: ReadonlyArray<string>;
+  readonly maxSoulBytes?: number;
+  readonly maxMemoryBytes?: number;
+}): string {
+  const { identitySection, memorySection } = buildBotPersonaAndMemorySections({
+    ...input,
+    archiveHeading: "Available archive files in bot workspace:",
+  });
+  return [
+    identitySection,
+    "",
+    memorySection,
+    "",
+    "<bot_delegation_protocol>",
+    `- You are running as bot "${input.title}" delegated to work inside the parent project's checkout.`,
+    "- Follow your persona (`<bot_identity>`) and memory (`<bot_memory>`).",
+    `- Your working directory is the parent project workspace (not your bot folder). Your persistent memory files live at \`${input.workspaceRoot}\` (\`${BOT_SOUL_FILENAME}\`, \`${BOT_MEMORY_FILENAME}\`, \`${BOT_MEMORY_DIRNAME}/\`).`,
+    "- Complete the delegated task below and report the results clearly.",
+    "</bot_delegation_protocol>",
+  ].join("\n");
 }
 
 export function buildConsolidationPrompt(input: {

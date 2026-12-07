@@ -1,4 +1,5 @@
 import {
+  type BotContextRecord,
   COMPOSER_CONTEXT_LABEL_MAX_CHARS,
   ComposerContextId,
   type ComposerContextKind,
@@ -6,6 +7,7 @@ import {
   type ElementContextDetails,
   type EnvironmentId,
   type KnownComposerContextRecord,
+  type ProjectId,
   type ScopedThreadRef,
   type ThreadContextRecord,
 } from "@t3tools/contracts";
@@ -98,6 +100,55 @@ export function threadContextRecord(ref: ScopedThreadRef, title: string): Thread
     threadId: ref.threadId,
     title: label,
   };
+}
+
+/** One record per bot, so re-attaching the same bot reuses its chip. */
+export function botContextRecord(
+  ref: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
+  title: string,
+): BotContextRecord {
+  const label = sanitizeComposerContextLabel(title, "bot");
+  return {
+    version: 1,
+    kind: "bot",
+    contextId: toKindScopedComposerContextId("bot", ref.projectId),
+    label,
+    environmentId: ref.environmentId,
+    projectId: ref.projectId,
+    title: label,
+  };
+}
+
+export function collectReferencedBotProjectIds(input: {
+  readonly text: string;
+  readonly records: ReadonlyArray<ComposerContextRecord>;
+  readonly localEnvironmentId?: EnvironmentId | null;
+  readonly excludeProjectId?: ProjectId | null;
+}): ReadonlyArray<ProjectId> {
+  if (input.records.length === 0) return [];
+  const botRecordsById = new Map<ComposerContextId, BotContextRecord>();
+  for (const record of input.records) {
+    if (!("payload" in record) && record.kind === "bot") {
+      botRecordsById.set(record.contextId, record);
+    }
+  }
+  if (botRecordsById.size === 0) return [];
+  const seen = new Set<ProjectId>();
+  const projectIds: ProjectId[] = [];
+  for (const occurrence of collectComposerContextReferences(input.text)) {
+    const record = botRecordsById.get(occurrence.contextId);
+    if (record === undefined) continue;
+    if (input.localEnvironmentId != null && record.environmentId !== input.localEnvironmentId) {
+      continue;
+    }
+    if (input.excludeProjectId != null && record.projectId === input.excludeProjectId) {
+      continue;
+    }
+    if (seen.has(record.projectId)) continue;
+    seen.add(record.projectId);
+    projectIds.push(record.projectId);
+  }
+  return projectIds;
 }
 
 /**
@@ -447,6 +498,13 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
         `label: ${record.label}`,
         `environmentId: ${record.environmentId}`,
         "To move this thread, pass this environmentId to t3_thread_handoff. For other work, link it if needed with t3_environment_link. Pass environmentId, or target.environmentId for delegate_task.",
+      ].join("\n");
+    case "bot":
+      return [
+        `title: ${record.title}`,
+        `projectId: ${record.projectId}`,
+        `environmentId: ${record.environmentId}`,
+        `The user mentioned this bot. Its persona and memory are provided in <mentioned_bot>. Use them directly when answering, or call delegate_task with botProjectId=${JSON.stringify(record.projectId)} to run it as an independent worker in this project.`,
       ].join("\n");
   }
 }

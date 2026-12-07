@@ -106,6 +106,11 @@ const ProjectLucideIconName = TrimmedNonEmptyString.check(
   Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
 );
 
+const ProjectKubaiIconName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+);
+
 const ProjectEmoji = TrimmedNonEmptyString.check(Schema.isMaxLength(32));
 
 // Grapheme-count validation belongs to the server command boundary, not snapshot decoding.
@@ -117,6 +122,11 @@ export const ProjectMonogramText = TrimmedNonEmptyString.check(
 const ProjectLucideIcon = Schema.Struct({
   kind: Schema.Literal("lucide"),
   name: ProjectLucideIconName,
+  color: ProjectIconColor,
+});
+const ProjectKubaiIcon = Schema.Struct({
+  kind: Schema.Literal("kubai"),
+  name: ProjectKubaiIconName,
   color: ProjectIconColor,
 });
 const ProjectEmojiIcon = Schema.Struct({
@@ -136,6 +146,7 @@ export type ProjectFaviconPath = typeof ProjectFaviconPath.Type;
 
 export const ProjectIconOverride = Schema.Union([
   ProjectLucideIcon,
+  ProjectKubaiIcon,
   ProjectEmojiIcon,
   ProjectMonogramIcon,
 ]);
@@ -148,6 +159,7 @@ const ProjectLucideIconWithLegacyMonogram = Schema.Struct({
 });
 const projectIconMembers = [
   ProjectLucideIconWithLegacyMonogram,
+  ProjectKubaiIcon,
   ProjectEmojiIcon,
   ProjectMonogramIcon,
 ] as const;

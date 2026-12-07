@@ -13,6 +13,8 @@ import { useClientSettings } from "./useSettings";
 
 export function useSidebarProjectGroups() {
   const projects = useProjects();
+  // Bot workspaces are projects on the server, but the sidebar lists them under Bots.
+  const listedProjects = projects.filter((project) => project.isBot !== true);
   // Activity order lags a running thread's streaming ticks until its next
   // real change; reading every tick re-rendered the whole sidebar with it.
   const threads = useQuietThreadShells();
@@ -24,7 +26,7 @@ export function useSidebarProjectGroups() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const resolve = useMessages();
   const orderedProjects = orderItemsByPreferredIds({
-    items: projects,
+    items: listedProjects,
     preferredIds: projectOrder,
     getId: getProjectOrderKey,
     getPreferenceIds: (project) => [
@@ -37,7 +39,7 @@ export function useSidebarProjectGroups() {
   );
   const unsortedGroups = buildSidebarProjectSnapshots(
     {
-      projects: sortOrder === "manual" ? orderedProjects : projects,
+      projects: sortOrder === "manual" ? orderedProjects : listedProjects,
       groupScratchProjects: true,
       settings: groupingSettings,
       primaryEnvironmentId,

@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -379,6 +380,34 @@ it.effect(
           compactionCount: 0,
         });
         assert.equal(nonBot.context, "");
+
+        const reviewer = yield* botService.create({
+          name: "Reviewer",
+          purpose: "Find subtle regressions",
+          template: "reviewer",
+        });
+
+        // prepareMentionedBotsContext renders <mentioned_bot>, deduplicates, and ignores regular/self.
+        const mentioned = yield* botContext.prepareMentionedBotsContext({
+          projectIds: [reviewer.projectId, regularProjectId, created.projectId, reviewer.projectId],
+          excludeProjectId: created.projectId,
+        });
+        assert.include(mentioned, `<mentioned_bot project_id="${reviewer.projectId}"`);
+        assert.notInclude(mentioned, "Remember Effect TS v4.");
+        assert.include(mentioned, "Find subtle regressions");
+        assert.notInclude(mentioned, `slug="architect"`);
+        assert.notInclude(mentioned, "Regular Repo");
+
+        // loadDelegatedBotContext loads bot context and returns None for non-bot projects.
+        const delegated = yield* botContext.loadDelegatedBotContext(reviewer.projectId);
+        assert.isTrue(Option.isSome(delegated));
+        if (Option.isSome(delegated)) {
+          assert.equal(delegated.value.title, "Reviewer");
+          assert.include(delegated.value.contextBlock, "<bot_delegation_protocol>");
+          assert.include(delegated.value.contextBlock, "Find subtle regressions");
+        }
+        const nonBotDelegated = yield* botContext.loadDelegatedBotContext(regularProjectId);
+        assert.isTrue(Option.isNone(nonBotDelegated));
       }),
     ),
 );

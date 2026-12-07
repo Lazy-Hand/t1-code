@@ -1,4 +1,6 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
+import { DEFAULT_KUBAI_BOT_ICON } from "../../lib/kubaiIconCatalog";
+import { KubaiIconPicker } from "../KubaiIconPicker";
 import { ProjectMonogram } from "../ProjectMonogram";
 import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
@@ -87,6 +89,9 @@ function ProjectIconPickerBody({
   const [iconName, setIconName] = useState<string>(
     current?.kind === "lucide" ? current.name : DEFAULT_ICON,
   );
+  const [kubaiName, setKubaiName] = useState<string>(
+    current?.kind === "kubai" ? current.name : DEFAULT_KUBAI_BOT_ICON,
+  );
   const [color, setColor] = useState<ProjectIconColor>(
     current && current.kind !== "emoji" ? current.color : automatic.color,
   );
@@ -108,7 +113,9 @@ function ProjectIconPickerBody({
         ? { kind: "monogram", text: monogram, color }
         : mode === "lucide"
           ? { kind: "lucide", name: iconName, color }
-          : { kind: "emoji", emoji },
+          : mode === "kubai"
+            ? { kind: "kubai", name: kubaiName, color }
+            : { kind: "emoji", emoji },
     );
     onClose();
   };
@@ -130,12 +137,20 @@ function ProjectIconPickerBody({
           value={[mode]}
           onValueChange={(next) => {
             const value = next[0];
-            if (value === "lucide" || value === "emoji" || value === "monogram") setMode(value);
+            if (
+              value === "lucide" ||
+              value === "kubai" ||
+              value === "emoji" ||
+              value === "monogram"
+            )
+              setMode(value);
           }}
         >
           <Toggle value="lucide">
             <T>Icons</T>
           </Toggle>
+          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- Kubai is a proper icon library name */}
+          <Toggle value="kubai">Kubai</Toggle>
           <Toggle value="emoji">
             <T>Emoji</T>
           </Toggle>
@@ -222,6 +237,14 @@ function ProjectIconPickerBody({
               </ScrollArea>
             </div>
           </>
+        ) : mode === "kubai" ? (
+          <KubaiIconPicker
+            iconName={kubaiName}
+            color={color}
+            showColorPicker={false}
+            gridHeightClassName="h-64"
+            onIconNameChange={setKubaiName}
+          />
         ) : mode === "monogram" ? (
           <div className="flex items-center gap-4 py-2">
             <ProjectMonogram

@@ -11,6 +11,7 @@ import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets
 import { deriveProjectIdentity } from "../projectIdentity";
 import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
+import { KubaiProjectIcon } from "./KubaiProjectIcon";
 import { cn } from "~/lib/utils";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
@@ -75,6 +76,22 @@ export function ProjectFavicon(input: {
             className={cn("size-full", colorClassName)}
           />
         </Suspense>
+      </span>
+    );
+  }
+  if (project.projectIcon?.kind === "kubai") {
+    const colorClassName = projectIconColorClassName(project.projectIcon.color);
+    const iconClassName = cn(
+      "inline-flex size-3.5 shrink-0 items-center justify-center",
+      colorClassName,
+      input.className,
+    );
+    return (
+      <span aria-hidden="true" className={iconClassName}>
+        <KubaiProjectIcon
+          name={project.projectIcon.name}
+          className={cn("size-full", colorClassName)}
+        />
       </span>
     );
   }
