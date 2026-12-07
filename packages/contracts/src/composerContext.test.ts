@@ -118,6 +118,14 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
     label: "vps",
     environmentId: "environment-vps",
   },
+  bot: {
+    ...base,
+    kind: "bot",
+    label: "Architect",
+    environmentId: "environment-1",
+    projectId: "project-bot-1",
+    title: "Architect",
+  },
   response: {
     ...base,
     kind: "response",

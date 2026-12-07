@@ -42,6 +42,7 @@ export function resolveProjectIconGlyph(
     case "monogram":
       return { kind: "monogram", text: projectIcon.text, color: projectIcon.color };
     case "lucide":
+    case "kubai":
       return { kind: "monogram", text: projectMonogram(projectTitle), color: projectIcon.color };
     case undefined:
       return null;

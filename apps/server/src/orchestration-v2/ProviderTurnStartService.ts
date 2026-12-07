@@ -1,7 +1,10 @@
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import {
+  collectReferencedBotProjectIds,
+  projectComposerContextForProvider,
+} from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
   CommandId,
@@ -50,6 +53,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as BotContextService from "../bots/BotContextService.ts";
 import {
   makeRestoreMissingWorktree,
@@ -440,6 +444,12 @@ export const layer: Layer.Layer<
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const botContext = yield* BotContextService.BotContextService;
+    const serverEnvironmentIdentity = yield* Effect.serviceOption(
+      ServerEnvironment.ServerEnvironmentIdentity,
+    );
+    const localEnvironmentId = Option.isSome(serverEnvironmentIdentity)
+      ? yield* serverEnvironmentIdentity.value.getEnvironmentId
+      : null;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -2659,6 +2669,22 @@ export const layer: Layer.Layer<
                   nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
                   compactionCount,
                 });
+          const mentionedBotProjectIds =
+            compact || slashCommand || (turnInput.resume && userText === "")
+              ? []
+              : collectReferencedBotProjectIds({
+                  text: providerMessage.text,
+                  records: providerMessage.context?.records ?? [],
+                  localEnvironmentId,
+                  excludeProjectId: projection.thread.projectId,
+                });
+          const mentionedBotsContext =
+            mentionedBotProjectIds.length === 0
+              ? ""
+              : yield* botContext.prepareMentionedBotsContext({
+                  projectIds: mentionedBotProjectIds,
+                  excludeProjectId: projection.thread.projectId,
+                });
           const start = compact ? session.compactThread! : session.startTurn;
           // Like history, the side chat context waits for a turn that sends a prompt.
           const sideChatContext =
@@ -2674,7 +2700,13 @@ export const layer: Layer.Layer<
             ),
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
-          const context = [botDelivery.context, delivery.context, sideChatContext, restartNote]
+          const context = [
+            botDelivery.context,
+            mentionedBotsContext,
+            delivery.context,
+            sideChatContext,
+            restartNote,
+          ]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;

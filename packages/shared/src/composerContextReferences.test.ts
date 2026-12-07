@@ -3,6 +3,7 @@ import {
   type ComposerContextRecord,
   EnvironmentId,
   MessageId,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -10,7 +11,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { serializeAssistantCitation } from "./assistantCitations.ts";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+  botContextRecord,
   collectComposerContextReferences,
+  collectReferencedBotProjectIds,
   formatComposerContextHref,
   isImageReferencesOnly,
   parseComposerContextHref,
@@ -345,6 +348,24 @@ describe("provider projection", () => {
     expect(projected).not.toMatch(/https?:/);
   });
 
+  it("projects a mentioned bot with its project id and delegate_task guidance", () => {
+    const bot = botContextRecord(
+      {
+        environmentId: EnvironmentId.make("env-1"),
+        projectId: ProjectId.make("bot-reviewer"),
+      },
+      "Code Reviewer",
+    );
+    const projected = projectComposerContextForProvider({
+      text: `Ask [${bot.label}](t3-context://v1/bot/${bot.contextId}) to check the diff`,
+      records: [bot],
+    });
+    expect(projected.startsWith(`Ask [Bot: Code Reviewer; ref=${bot.contextId}]`)).toBe(true);
+    expect(projected).toContain(`<context kind="bot" id="${bot.contextId}">`);
+    expect(projected).toContain("projectId: bot-reviewer");
+    expect(projected).toContain('botProjectId="bot-reviewer"');
+  });
+
   it("keeps fenced context link examples literal while projecting prose references", () => {
     const link = "[example](t3-context://v1/file/demo)";
     const fenced = `\`\`\`md\n${link}\n\`\`\``;
@@ -529,5 +550,47 @@ describe("threadLinkContextReferences", () => {
       threadContextRecord(thread("env-1", "t1"), "snake_case *notes*"),
       threadContextRecord(thread("env-1", "t2"), "first second"),
     ]);
+  });
+});
+
+describe("collectReferencedBotProjectIds", () => {
+  it("extracts ordered unique local bot project ids while excluding self and other environments", () => {
+    const localEnv = EnvironmentId.make("env-local");
+    const remoteEnv = EnvironmentId.make("env-remote");
+    const botA = botContextRecord(
+      { environmentId: localEnv, projectId: ProjectId.make("bot-a") },
+      "A",
+    );
+    const botB = botContextRecord(
+      { environmentId: localEnv, projectId: ProjectId.make("bot-b") },
+      "B",
+    );
+    const botSelf = botContextRecord(
+      { environmentId: localEnv, projectId: ProjectId.make("bot-self") },
+      "Self",
+    );
+    const botRemote = botContextRecord(
+      { environmentId: remoteEnv, projectId: ProjectId.make("bot-remote") },
+      "Remote",
+    );
+    const unreferenced = botContextRecord(
+      { environmentId: localEnv, projectId: ProjectId.make("bot-unused") },
+      "Unused",
+    );
+    const text = [
+      `[${botA.label}](t3-context://v1/bot/${botA.contextId})`,
+      `[${botSelf.label}](t3-context://v1/bot/${botSelf.contextId})`,
+      `[${botRemote.label}](t3-context://v1/bot/${botRemote.contextId})`,
+      `[${botB.label}](t3-context://v1/bot/${botB.contextId})`,
+      `[${botA.label}](t3-context://v1/bot/${botA.contextId})`,
+    ].join(" ");
+    expect(
+      collectReferencedBotProjectIds({
+        text,
+        records: [botA, botB, botSelf, botRemote, unreferenced],
+        localEnvironmentId: localEnv,
+        excludeProjectId: botSelf.projectId,
+      }),
+    ).toEqual([botA.projectId, botB.projectId]);
   });
 });

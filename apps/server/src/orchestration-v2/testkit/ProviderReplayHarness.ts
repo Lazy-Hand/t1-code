@@ -505,6 +505,8 @@ export function layerWithRegistry<Error>(
         Layer.mock(BotContextService.BotContextService)({
           botsRoot: "/unused/bots",
           prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          prepareMentionedBotsContext: () => Effect.succeed(""),
+          loadDelegatedBotContext: () => Effect.succeedNone,
           invalidateProject: () => Effect.void,
         }),
       ),

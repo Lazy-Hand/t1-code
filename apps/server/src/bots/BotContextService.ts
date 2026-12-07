@@ -2,6 +2,7 @@ import {
   BotMetadata,
   DEFAULT_BOT_MAX_MEMORY_BYTES,
   DEFAULT_BOT_MAX_SOUL_BYTES,
+  type Project,
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -25,8 +26,12 @@ import {
   botSlugFromName,
   botsFolderRoot,
   buildBotContextBlock,
+  buildDelegatedBotContextBlock,
+  buildMentionedBotContextBlock,
   isDirectBotWorkspace,
 } from "./botTemplates.ts";
+
+const MAX_MENTIONED_BOTS_PER_TURN = 5;
 
 const decodeBotMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(BotMetadata));
 
@@ -38,6 +43,14 @@ interface DeliveredBotEntry {
 export interface BotTurnContextDelivery {
   readonly context: string;
   readonly commit: (acceptedNativeThreadId?: string | null) => Effect.Effect<void>;
+}
+
+export interface DelegatedBotContext {
+  readonly project: Project;
+  readonly slug: string;
+  readonly title: string;
+  readonly purpose: string;
+  readonly contextBlock: string;
 }
 
 const NO_BOT_DELIVERY: BotTurnContextDelivery = {
@@ -56,6 +69,13 @@ export class BotContextService extends Context.Service<
       readonly nativeThreadId: string | null;
       readonly compactionCount: number;
     }) => Effect.Effect<BotTurnContextDelivery>;
+    readonly prepareMentionedBotsContext: (input: {
+      readonly projectIds: ReadonlyArray<ProjectId>;
+      readonly excludeProjectId?: ProjectId | null;
+    }) => Effect.Effect<string>;
+    readonly loadDelegatedBotContext: (
+      projectId: ProjectId,
+    ) => Effect.Effect<Option.Option<DelegatedBotContext>>;
     readonly invalidateProject: (projectId: ProjectId) => Effect.Effect<void>;
   }
 >()("t3/bots/BotContextService") {}
@@ -117,18 +137,18 @@ const make = Effect.gen(function* () {
       }
     }).pipe(Effect.withSpan("BotContextService.invalidateProject"));
 
-  const prepareTurnContext: BotContextService["Service"]["prepareTurnContext"] = Effect.fn(
-    "BotContextService.prepareTurnContext",
-  )(function* (input) {
+  const readBotWorkspace = Effect.fn("BotContextService.readBotWorkspace")(function* (
+    projectId: ProjectId,
+  ) {
     const project = yield* projects
-      .getById(input.projectId)
+      .getById(projectId)
       .pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isNone(project)) {
-      return NO_BOT_DELIVERY;
+      return Option.none();
     }
     const workspaceRoot = project.value.workspaceRoot;
     if (!isDirectBotWorkspace(workspaceRoot, botsRoot, path)) {
-      return NO_BOT_DELIVERY;
+      return Option.none();
     }
 
     const [metadataRaw, soul, memory, memoryFiles] = yield* Effect.all(
@@ -146,6 +166,28 @@ const make = Effect.gen(function* () {
     const purpose = parsedMetadata?.purpose ?? "";
     const maxSoulBytes = parsedMetadata?.memory.maxSoulBytes ?? DEFAULT_BOT_MAX_SOUL_BYTES;
     const maxMemoryBytes = parsedMetadata?.memory.maxMemoryBytes ?? DEFAULT_BOT_MAX_MEMORY_BYTES;
+    return Option.some({
+      project: project.value,
+      workspaceRoot,
+      slug,
+      purpose,
+      soul,
+      memory,
+      memoryFiles,
+      maxSoulBytes,
+      maxMemoryBytes,
+    });
+  });
+
+  const prepareTurnContext: BotContextService["Service"]["prepareTurnContext"] = Effect.fn(
+    "BotContextService.prepareTurnContext",
+  )(function* (input) {
+    const loaded = yield* readBotWorkspace(input.projectId);
+    if (Option.isNone(loaded)) {
+      return NO_BOT_DELIVERY;
+    }
+    const { project, slug, purpose, soul, memory, memoryFiles, maxSoulBytes, maxMemoryBytes } =
+      loaded.value;
 
     const hashBytes = new TextEncoder().encode(
       `${soul}\0${memory}\0${purpose}\0${memoryFiles.join(",")}`,
@@ -163,7 +205,7 @@ const make = Effect.gen(function* () {
 
     const context = buildBotContextBlock({
       slug,
-      title: project.value.title,
+      title: project.title,
       purpose,
       soul,
       memory,
@@ -188,9 +230,85 @@ const make = Effect.gen(function* () {
     };
   });
 
+  const prepareMentionedBotsContext: BotContextService["Service"]["prepareMentionedBotsContext"] =
+    Effect.fn("BotContextService.prepareMentionedBotsContext")(function* (input) {
+      const uniqueIds: ProjectId[] = [];
+      const seen = new Set<ProjectId>();
+      for (const projectId of input.projectIds) {
+        if (input.excludeProjectId != null && projectId === input.excludeProjectId) continue;
+        if (seen.has(projectId)) continue;
+        seen.add(projectId);
+        uniqueIds.push(projectId);
+        if (uniqueIds.length >= MAX_MENTIONED_BOTS_PER_TURN) break;
+      }
+      if (uniqueIds.length === 0) return "";
+      const loaded = yield* Effect.forEach(uniqueIds, readBotWorkspace, {
+        concurrency: "unbounded",
+      });
+      return loaded
+        .flatMap((entry) =>
+          Option.isNone(entry)
+            ? []
+            : [
+                buildMentionedBotContextBlock({
+                  projectId: entry.value.project.id,
+                  slug: entry.value.slug,
+                  title: entry.value.project.title,
+                  purpose: entry.value.purpose,
+                  workspaceRoot: entry.value.workspaceRoot,
+                  soul: entry.value.soul,
+                  memory: entry.value.memory,
+                  memoryFiles: entry.value.memoryFiles,
+                  maxSoulBytes: entry.value.maxSoulBytes,
+                  maxMemoryBytes: entry.value.maxMemoryBytes,
+                }),
+              ],
+        )
+        .join("\n\n");
+    });
+
+  const loadDelegatedBotContext: BotContextService["Service"]["loadDelegatedBotContext"] =
+    Effect.fn("BotContextService.loadDelegatedBotContext")(function* (projectId) {
+      const loaded = yield* readBotWorkspace(projectId);
+      if (Option.isNone(loaded)) {
+        return Option.none();
+      }
+      const {
+        project,
+        workspaceRoot,
+        slug,
+        purpose,
+        soul,
+        memory,
+        memoryFiles,
+        maxSoulBytes,
+        maxMemoryBytes,
+      } = loaded.value;
+      return Option.some({
+        project,
+        slug,
+        title: project.title,
+        purpose,
+        contextBlock: buildDelegatedBotContextBlock({
+          projectId: project.id,
+          slug,
+          title: project.title,
+          purpose,
+          workspaceRoot,
+          soul,
+          memory,
+          memoryFiles,
+          maxSoulBytes,
+          maxMemoryBytes,
+        }),
+      });
+    });
+
   return BotContextService.of({
     botsRoot,
     prepareTurnContext,
+    prepareMentionedBotsContext,
+    loadDelegatedBotContext,
     invalidateProject,
   });
 });

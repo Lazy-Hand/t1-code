@@ -1,4 +1,7 @@
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import {
+  collectReferencedBotProjectIds,
+  projectComposerContextForProvider,
+} from "@t3tools/shared/composerContextReferences";
 import {
   MessageId,
   type ModelSelection,
@@ -19,7 +22,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as BotContextService from "../bots/BotContextService.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { withInlineContext } from "./ContextHandoffDelivery.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -125,6 +131,13 @@ export const layer: Layer.Layer<
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    const botContextOption = yield* Effect.serviceOption(BotContextService.BotContextService);
+    const serverEnvironmentIdentity = yield* Effect.serviceOption(
+      ServerEnvironment.ServerEnvironmentIdentity,
+    );
+    const localEnvironmentId = Option.isSome(serverEnvironmentIdentity)
+      ? yield* serverEnvironmentIdentity.value.getEnvironmentId
+      : null;
 
     const load = Effect.fn("ProviderTurnControlService.load")(function* (input: {
       readonly threadId: ThreadId;
@@ -452,6 +465,31 @@ export const layer: Layer.Layer<
             mcpAppModelContext,
             input.threadId,
           );
+          const projectedText = withMessageSenderNote(
+            message,
+            projectComposerContextForProvider({
+              text: message.text,
+              records: message.context?.records ?? [],
+            }),
+          );
+          const mentionedBotProjectIds = Option.isNone(botContextOption)
+            ? []
+            : collectReferencedBotProjectIds({
+                text: message.text,
+                records: message.context?.records ?? [],
+                localEnvironmentId,
+              });
+          const mentionedBotsContext =
+            mentionedBotProjectIds.length === 0 || Option.isNone(botContextOption)
+              ? ""
+              : yield* projections.getThreadRecords(input.threadId, [], {}).pipe(
+                  Effect.flatMap(({ thread }) =>
+                    botContextOption.value.prepareMentionedBotsContext({
+                      projectIds: mentionedBotProjectIds,
+                      excludeProjectId: thread.projectId,
+                    }),
+                  ),
+                );
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,
@@ -464,13 +502,7 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withMessageSenderNote(
-                  message,
-                  projectComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
-                ),
+                text: withInlineContext(mentionedBotsContext, projectedText),
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,

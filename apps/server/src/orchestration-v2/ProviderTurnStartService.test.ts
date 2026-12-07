@@ -261,6 +261,8 @@ function startWithMissingWorktree(
         Layer.mock(BotContextService.BotContextService)({
           botsRoot: "/unused/bots",
           prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          prepareMentionedBotsContext: () => Effect.succeed(""),
+          loadDelegatedBotContext: () => Effect.succeedNone,
           invalidateProject: () => Effect.void,
         }),
       ),
@@ -1532,6 +1534,8 @@ function makeLocalCommandHarness(input: {
         Layer.mock(BotContextService.BotContextService)({
           botsRoot: "/unused/bots",
           prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          prepareMentionedBotsContext: () => Effect.succeed(""),
+          loadDelegatedBotContext: () => Effect.succeedNone,
           invalidateProject: () => Effect.void,
         }),
       ),
@@ -1593,6 +1597,8 @@ function layerStartEffectWorker(
         Layer.mock(BotContextService.BotContextService)({
           botsRoot: "/unused/bots",
           prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
+          prepareMentionedBotsContext: () => Effect.succeed(""),
+          loadDelegatedBotContext: () => Effect.succeedNone,
           invalidateProject: () => Effect.void,
         }),
         Layer.mock(ProviderTurnControlService.ProviderTurnControlServiceV2)(control),

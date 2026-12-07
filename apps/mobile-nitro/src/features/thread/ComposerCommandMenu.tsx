@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type ComposerEnvironmentCandidate,
+  matchComposerBotItems,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
@@ -43,6 +44,7 @@ import {
   withLinkedComposerPullRequestsFirst,
 } from "@t3tools/shared/composerPullRequestMatches";
 import {
+  botContextRecord,
   formatComposerContextReference,
   threadContextRecord,
 } from "@t3tools/shared/composerContextReferences";
@@ -159,6 +161,14 @@ type CommandItem =
     }
   | {
       readonly id: string;
+      readonly type: "bot";
+      readonly environmentId: EnvironmentId;
+      readonly projectId: ProjectId;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
       readonly type: "pull-request";
       readonly pullRequest: PullRequestContextMetadata;
       readonly label: string;
@@ -174,6 +184,7 @@ const NO_WORKTREE = Atom.make<string | null>(null);
 const NO_ENTRIES = Atom.make(AsyncResult.initial<ProjectSearchEntriesResult, never>(false));
 const NO_PULL_REQUESTS = Atom.make(AsyncResult.initial<PullRequestListResult, never>(false));
 const NO_SHELLS = Atom.make([]);
+const NO_PROJECTS = Atom.make([]);
 const NO_PRESENTATIONS = Atom.make(new Map());
 const NO_PEER_LINK_NAMES = Atom.make(
   AsyncResult.initial<{
@@ -430,6 +441,7 @@ function replacementFor(item: CommandItem): string {
       return item.command === "side" || item.command === "btw" ? `/${item.command} ` : "";
     case "thread":
     case "environment":
+    case "bot":
     case "pull-request":
       return "";
     case "path":
@@ -575,6 +587,7 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
   }
+  if (item.type === "bot") return <Icon name="robot" size={14} color={theme.iconSubtle} />;
   const name =
     item.type === "path"
       ? item.kind === "directory"
@@ -704,6 +717,9 @@ function MenuPopover(props: {
       ? environmentThreadShells.threadShellsAtom
       : NO_SHELLS,
   );
+  const projects = useAtomValue(
+    trigger.kind === "path" ? environmentProjects.projectsAtom : NO_PROJECTS,
+  );
   const presentations = useAtomValue(
     trigger.kind === "path" && props.mentionsEnvironments
       ? environmentPresentations.presentationsAtom
@@ -760,6 +776,15 @@ function MenuPopover(props: {
               }${entry.title}`,
             }))
           : [
+              ...matchComposerBotItems(
+                {
+                  projects,
+                  environmentId,
+                  excludeProjectId: props.projectId,
+                  query: trigger.query,
+                },
+                m,
+              ),
               ...matchComposerThreadItems(
                 {
                   shells,
@@ -833,6 +858,14 @@ function MenuPopover(props: {
           label: sanitizeComposerContextLabel(item.label, "environment"),
           environmentId: item.environmentId,
         });
+        return;
+      case "bot":
+        attach(
+          botContextRecord(
+            { environmentId: item.environmentId, projectId: item.projectId },
+            item.label,
+          ),
+        );
         return;
       case "pull-request":
         attach(pullRequestComposerContext(item.pullRequest, randomUUID()));

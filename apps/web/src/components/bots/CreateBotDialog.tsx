@@ -6,13 +6,24 @@ import {
   type BotDetail,
   type BotTemplateId,
   type EnvironmentId,
+  type ModelSelection,
+  type ProjectIconColor,
   type ProjectIconOverride,
+  type ProviderInstanceId,
 } from "@t3tools/contracts";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState, type FormEvent } from "react";
 
+import { KubaiIconPicker } from "~/components/KubaiIconPicker";
+import { KubaiProjectIcon } from "~/components/KubaiProjectIcon";
+import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
+import { TraitsPicker } from "~/components/chat/TraitsPicker";
+import { resolveDefaultModelSettingsPresentation } from "~/components/settings/ProjectDefaultsSettings.logic";
+import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -35,9 +46,19 @@ import {
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
+import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { m } from "~/i18n/messages";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import { serverEnvironment } from "~/state/server";
+import { DEFAULT_KUBAI_BOT_ICON } from "~/lib/kubaiIconCatalog";
+import { cn } from "~/lib/utils";
+import { getCustomModelOptionsByInstance } from "~/modelSelection";
+import { projectIconColorClassName } from "~/projectIconColors";
+import { providerInstanceEntriesFor } from "~/providerInstances";
+import {
+  useEnvironmentProviders,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "~/state/environments";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { formatFailureMessage, useBotCapableEnvironmentIds, useBotCommands } from "./useBots";
 
 const BOT_TEMPLATE_OPTIONS = [
@@ -68,7 +89,117 @@ const BOT_TEMPLATE_OPTIONS = [
   },
 ] as const;
 
-const QUICK_EMOJIS = ["🤖", "🧠", "🧭", "🛡️", "🔍", "⚙️"] as const;
+const TEMPLATE_DEFAULT_ICONS: Record<
+  BotTemplateId,
+  { readonly name: string; readonly color: ProjectIconColor }
+> = {
+  general: { name: DEFAULT_KUBAI_BOT_ICON, color: "blue" },
+  architect: { name: "compass", color: "indigo" },
+  reviewer: { name: "shield-check", color: "emerald" },
+  researcher: { name: "microscope", color: "violet" },
+  ops: { name: "server", color: "amber" },
+};
+
+function BotDefaultModelField(props: {
+  readonly environmentId: EnvironmentId;
+  readonly value: ModelSelection | null;
+  readonly disabled: boolean;
+  readonly onChange: (value: ModelSelection | null) => void;
+  readonly onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const settings = useEnvironmentSettings(props.environmentId);
+  const providersByEnvironment = useEnvironmentProviders();
+  const providers = providersByEnvironment.get(props.environmentId) ?? EMPTY_SERVER_PROVIDERS;
+  const entries = providerInstanceEntriesFor(providers, settings, null);
+  const presentation = resolveDefaultModelSettingsPresentation(
+    {
+      entries,
+      providers,
+      settings:
+        props.value === null ? settings : { ...settings, defaultModelSelection: props.value },
+      projectId: null,
+    },
+    resolve,
+  );
+  const selection = presentation.selection;
+  const modelOptions = getCustomModelOptionsByInstance(
+    settings,
+    providers,
+    selection?.instanceId,
+    selection?.model,
+  );
+  const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label>
+          <T>Default model</T>
+        </Label>
+        {props.value !== null ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={props.disabled}
+            onClick={() => props.onChange(null)}
+          >
+            <T>Use default</T>
+          </Button>
+        ) : null}
+      </div>
+      {selection ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ProviderModelPicker
+            environmentId={props.environmentId}
+            disabled={props.disabled}
+            activeInstanceId={selection.instanceId}
+            model={selection.model}
+            lockedProvider={null}
+            instanceEntries={entries}
+            modelOptionsByInstance={modelOptions}
+            isComposerOwned={false}
+            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+            triggerAriaLabel={gt`Default model`}
+            onOpenProviderSetup={props.onOpenProviderSetup}
+            onInstanceModelChange={(instanceId, model) =>
+              props.onChange(pickModelSelection(props.value ?? selection, instanceId, model))
+            }
+          />
+          {!presentation.providerNote && activeEntry ? (
+            <TraitsPicker
+              provider={activeEntry.driverKind}
+              models={activeEntry.models}
+              model={selection.model}
+              modelOptions={selection.options ?? []}
+              allowPromptInjectedEffort={false}
+              disabled={props.disabled}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              onModelOptionsChange={(options) =>
+                props.onChange(createModelSelection(selection.instanceId, selection.model, options))
+              }
+            />
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          <T>No providers available</T>
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {presentation.providerNote ? (
+          presentation.providerNote
+        ) : props.value === null ? (
+          <T>Uses the environment default model unless overridden.</T>
+        ) : (
+          <T>Saved as the default model for this bot.</T>
+        )}
+      </p>
+    </div>
+  );
+}
 
 export function CreateBotDialog(props: {
   readonly open: boolean;
@@ -78,6 +209,7 @@ export function CreateBotDialog(props: {
 }) {
   const gt = useGT();
   const resolve = useMessages();
+  const navigate = useNavigate();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const capableEnvIds = useBotCapableEnvironmentIds();
   const { environments } = useEnvironments();
@@ -86,8 +218,13 @@ export function CreateBotDialog(props: {
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
   const [template, setTemplate] = useState<BotTemplateId>("general");
-  const [emoji, setEmoji] = useState("🤖");
+  const [iconName, setIconName] = useState<string>(TEMPLATE_DEFAULT_ICONS.general.name);
+  const [iconColor, setIconColor] = useState<ProjectIconColor>(
+    TEMPLATE_DEFAULT_ICONS.general.color,
+  );
+  const [iconTouched, setIconTouched] = useState(false);
   const [selectedEnvId, setSelectedEnvId] = useState<EnvironmentId | null>(null);
+  const [modelSelection, setModelSelection] = useState<ModelSelection | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const fallbackEnvId =
@@ -111,7 +248,10 @@ export function CreateBotDialog(props: {
     setName("");
     setPurpose("");
     setTemplate("general");
-    setEmoji("🤖");
+    setIconName(TEMPLATE_DEFAULT_ICONS.general.name);
+    setIconColor(TEMPLATE_DEFAULT_ICONS.general.color);
+    setIconTouched(false);
+    setModelSelection(null);
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -121,17 +261,16 @@ export function CreateBotDialog(props: {
 
     setSubmitting(true);
     const trimmedPurpose = purpose.trim();
-    const trimmedEmoji = emoji.trim();
-    const icon: ProjectIconOverride | undefined =
-      trimmedEmoji.length > 0 ? { kind: "emoji", emoji: trimmedEmoji } : undefined;
+    const icon: ProjectIconOverride = { kind: "kubai", name: iconName, color: iconColor };
 
     const result = await createBot({
       environmentId: targetEnvId,
       input: {
         name: trimmedName,
         template,
+        icon,
         ...(trimmedPurpose.length > 0 ? { purpose: trimmedPurpose } : {}),
-        ...(icon !== undefined ? { icon } : {}),
+        ...(modelSelection !== null ? { modelSelection } : {}),
       },
     });
     setSubmitting(false);
@@ -196,6 +335,7 @@ export function CreateBotDialog(props: {
                     onValueChange={(value) => {
                       if (value !== null && value.length > 0) {
                         setSelectedEnvId(value as EnvironmentId);
+                        setModelSelection(null);
                       }
                     }}
                   >
@@ -242,56 +382,85 @@ export function CreateBotDialog(props: {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="create-bot-template">
-                    <T>Template</T>
-                  </Label>
-                  <Select
-                    value={template}
-                    onValueChange={(value) => {
-                      if (value !== null) setTemplate(value as BotTemplateId);
-                    }}
-                  >
-                    <SelectTrigger id="create-bot-template" aria-label={gt`Template`}>
-                      <SelectValue>{resolve(selectedTemplate.label)}</SelectValue>
-                    </SelectTrigger>
-                    <SelectPopup>
-                      {BOT_TEMPLATE_OPTIONS.map((option) => (
-                        <SelectItem key={option.id} value={option.id}>
-                          {resolve(option.label)}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">{resolve(selectedTemplate.hint)}</p>
-                </div>
+              {targetEnvId !== null ? (
+                <BotDefaultModelField
+                  key={targetEnvId}
+                  environmentId={targetEnvId}
+                  value={modelSelection}
+                  disabled={submitting}
+                  onChange={setModelSelection}
+                  onOpenProviderSetup={(instanceId) => {
+                    if (submitting) return;
+                    props.onOpenChange(false);
+                    void navigate({
+                      to: "/settings/providers",
+                      search: { environmentId: targetEnvId, instanceId },
+                    });
+                  }}
+                />
+              ) : null}
 
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="create-bot-emoji">
-                    <T>Icon emoji</T>
-                  </Label>
-                  <Input
-                    id="create-bot-emoji"
-                    placeholder="🤖"
-                    maxLength={16}
-                    value={emoji}
-                    onChange={(event) => setEmoji(event.target.value)}
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    {QUICK_EMOJIS.map((candidate) => (
-                      <Button
-                        key={candidate}
-                        type="button"
-                        size="xs"
-                        variant={emoji === candidate ? "secondary" : "ghost"}
-                        onClick={() => setEmoji(candidate)}
-                      >
-                        {candidate}
-                      </Button>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="create-bot-template">
+                  <T>Template</T>
+                </Label>
+                <Select
+                  value={template}
+                  onValueChange={(value) => {
+                    if (value === null) return;
+                    const nextTemplate = value as BotTemplateId;
+                    setTemplate(nextTemplate);
+                    if (!iconTouched) {
+                      setIconName(TEMPLATE_DEFAULT_ICONS[nextTemplate].name);
+                      setIconColor(TEMPLATE_DEFAULT_ICONS[nextTemplate].color);
+                    }
+                  }}
+                >
+                  <SelectTrigger id="create-bot-template" aria-label={gt`Template`}>
+                    <SelectValue>{resolve(selectedTemplate.label)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {BOT_TEMPLATE_OPTIONS.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {resolve(option.label)}
+                      </SelectItem>
                     ))}
+                  </SelectPopup>
+                </Select>
+                <p className="text-xs text-muted-foreground">{resolve(selectedTemplate.hint)}</p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>
+                    <T>Icon</T>
+                  </Label>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="inline-flex size-6 items-center justify-center rounded-md border bg-muted/40">
+                      <KubaiProjectIcon
+                        name={iconName}
+                        className={cn("size-4", projectIconColorClassName(iconColor))}
+                        trigger="hover"
+                      />
+                    </span>
+                    <span className="font-mono">{iconName}</span>
                   </div>
                 </div>
+                {props.open ? (
+                  <KubaiIconPicker
+                    iconName={iconName}
+                    color={iconColor}
+                    disabled={submitting}
+                    onIconNameChange={(nextName) => {
+                      setIconTouched(true);
+                      setIconName(nextName);
+                    }}
+                    onColorChange={(nextColor) => {
+                      setIconTouched(true);
+                      setIconColor(nextColor);
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
           </DialogPanel>

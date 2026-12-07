@@ -597,7 +597,7 @@ function ProjectDetail({
           <SettingsRow
             title={gt`Project icon`}
             description={
-              projectIcon?.kind === "lucide"
+              projectIcon?.kind === "lucide" || projectIcon?.kind === "kubai"
                 ? `${projectIcon.name} · ${projectIcon.color}`
                 : projectIcon?.kind === "monogram"
                   ? `${projectIcon.text} · ${projectIcon.color}`

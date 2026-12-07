@@ -10,6 +10,7 @@ import type {
 import {
   type ComposerEnvironmentCandidate,
   type ComposerProjectCandidate,
+  matchComposerBotItems,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
@@ -22,6 +23,7 @@ const EMPTY_PROJECTS: ReadonlyArray<ComposerProjectCandidate> = [];
 const NO_LINKED_ENVIRONMENTS: ReadonlyMap<EnvironmentId, string> = new Map();
 import { COMPOSER_CONTEXT_MAX_RECORDS } from "@t3tools/contracts";
 import {
+  botContextRecord,
   formatComposerContextReference,
   isInsideMarkdownCode,
   threadContextRecord,
@@ -534,6 +536,17 @@ export function useComposerCommandMenu({
     }
 
     if (trigger.kind === "path") {
+      const botItems = environmentId
+        ? matchComposerBotItems(
+            {
+              projects,
+              environmentId,
+              excludeProjectId: pullRequestProjectId,
+              query: trigger.query,
+            },
+            messages,
+          )
+        : [];
       const threadItems = environmentId
         ? matchComposerThreadItems(
             {
@@ -558,6 +571,7 @@ export function useComposerCommandMenu({
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
       return [
+        ...botItems,
         ...threadItems,
         ...environmentItems,
         ...modelItems,
@@ -588,6 +602,38 @@ export function useComposerCommandMenu({
     if (item.type === "environment") {
       if (!ownerKey || trigger.kind !== "path") return;
       const record = environmentComposerContext(item.environmentId, item.label);
+      const existing = getComposerDraftSnapshot(ownerKey).context?.records ?? [];
+      const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
+      if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {
+        Dialog.alert(
+          gt`Too many context items`,
+          gt`Remove some context from the draft and try again.`,
+        );
+        return;
+      }
+      const result = replaceTextRange(
+        draftMessage,
+        trigger.rangeStart,
+        trigger.rangeEnd,
+        `${formatComposerContextReference(record)} `,
+      );
+      onChangeDraftMessage(result.text);
+      if (!alreadyAttached) {
+        const draft = getComposerDraftSnapshot(ownerKey);
+        setComposerDraftContext(ownerKey, {
+          version: 1,
+          records: [...(draft.context?.records ?? []), record],
+        });
+      }
+      setSelection({ start: result.cursor, end: result.cursor });
+      return;
+    }
+    if (item.type === "bot") {
+      if (!ownerKey || trigger.kind !== "path") return;
+      const record = botContextRecord(
+        { environmentId: item.environmentId, projectId: item.projectId },
+        item.label,
+      );
       const existing = getComposerDraftSnapshot(ownerKey).context?.records ?? [];
       const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
       if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {

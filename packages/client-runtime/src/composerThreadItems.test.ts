@@ -2,9 +2,11 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  matchComposerBotItems,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
+  type ComposerBotCandidate,
   type ComposerProjectCandidate,
   type ComposerThreadCandidate,
 } from "./composerThreadItems.ts";
@@ -23,6 +25,7 @@ it("references projects by their host folder, leaving out other machines, archiv
     { ...project, id: ProjectId.make("remote"), environmentId: EnvironmentId.make("other") },
     { ...project, id: ProjectId.make("archived"), archivedAt: "2026-10-01T00:00:00.000Z" },
     { ...project, id: ProjectId.make("scratch"), isScratch: true as const },
+    { ...project, id: ProjectId.make("bot"), isBot: true as const },
   ];
   const expected = [
     {
@@ -185,5 +188,71 @@ describe("matchComposerEnvironmentItems", () => {
         query: "",
       }),
     ).toEqual([]);
+  });
+});
+
+describe("matchComposerBotItems", () => {
+  const bot = (
+    id: string,
+    title: string,
+    overrides: Partial<ComposerBotCandidate> = {},
+  ): ComposerBotCandidate => ({
+    id: ProjectId.make(id),
+    environmentId,
+    title,
+    workspaceRoot: `/bots/${id}`,
+    isBot: true,
+    ...overrides,
+  });
+
+  it("offers up to 5 local unarchived bots on bare @, excludes active project, and filters by query", () => {
+    const projects: ReadonlyArray<ComposerBotCandidate> = [
+      bot("ops", "Ops Lead"),
+      bot("arch", "Architect"),
+      bot("rev", "Code Reviewer"),
+      bot("res", "Researcher"),
+      bot("qa", "QA Bot"),
+      bot("docs", "Docs Writer"),
+      bot("archived", "Old Bot", { archivedAt: "2026-10-01T00:00:00.000Z" }),
+      bot("remote", "Remote Bot", { environmentId: EnvironmentId.make("env-other") }),
+      {
+        id: ProjectId.make("regular"),
+        environmentId,
+        title: "Regular Repo",
+        workspaceRoot: "/work/regular",
+      },
+    ];
+
+    const bare = matchComposerBotItems({
+      projects,
+      environmentId,
+      excludeProjectId: ProjectId.make("qa"),
+      query: "",
+    });
+    expect(bare.map((item) => item.projectId)).toEqual(["arch", "rev", "docs", "ops", "res"]);
+    expect(bare[0]).toEqual({
+      id: `bot:${environmentId}:arch`,
+      type: "bot",
+      environmentId,
+      projectId: ProjectId.make("arch"),
+      label: "Architect",
+      description: "Bot",
+    });
+
+    expect(
+      matchComposerBotItems({ projects, environmentId, query: "review" }).map(
+        (item) => item.projectId,
+      ),
+    ).toEqual(["rev"]);
+    expect(
+      matchComposerBotItems({ projects, environmentId, query: "arch" }).map(
+        (item) => item.projectId,
+      ),
+    ).toEqual(["arch", "res"]);
+    expect(
+      matchComposerBotItems({ projects, environmentId, query: "architect" }).map(
+        (item) => item.projectId,
+      ),
+    ).toEqual(["arch"]);
   });
 });

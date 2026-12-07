@@ -81,6 +81,7 @@ import {
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import { insertInlineContextReference } from "./lib/composerContextReferences";
 import {
+  botContextRecord,
   buildMessageContext,
   environmentContextRecord,
   terminalContextReference,
@@ -676,6 +677,55 @@ describe("composerDraftStore environment contexts", () => {
         contextId: vps.contextId,
         label: "Hetzner vps",
         environmentId: "environment-vps",
+      },
+    ]);
+  });
+
+  const reviewerBot = botContextRecord(
+    { environmentId: TEST_ENVIRONMENT_ID, projectId: ProjectId.make("bot-reviewer") },
+    "Code [Reviewer]",
+  );
+
+  it("mentions a bot once, survives persistence, and builds bot context records", () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadRef, "Ask");
+    store.addBotContexts(threadRef, [reviewerBot]);
+    store.addBotContexts(threadRef, [{ ...reviewerBot, label: "renamed" }]);
+
+    const draft = draftFor(threadId, TEST_ENVIRONMENT_ID);
+    expect(draft?.botContexts).toEqual([reviewerBot]);
+    expect(reviewerBot.label).toBe("Code Reviewer");
+    expect(draft?.prompt).toBe(
+      `Ask [${reviewerBot.label}](t3-context://v1/bot/${reviewerBot.contextId}) `,
+    );
+
+    const merge = useComposerDraftStore.persist.getOptions().merge!;
+    const hydrated = merge(
+      JSON.parse(
+        JSON.stringify(partializeComposerDraftStoreState(useComposerDraftStore.getState())),
+      ),
+      useComposerDraftStore.getInitialState(),
+    );
+    const restored = hydrated.draftsByThreadKey[scopedThreadKey(threadRef)];
+    expect(restored?.botContexts).toEqual([reviewerBot]);
+    expect(restored?.prompt).toBe(draft?.prompt);
+
+    expect(
+      buildMessageContext({
+        terminalContexts: [],
+        reviewComments: [],
+        previewAnnotations: [],
+        botContexts: restored?.botContexts ?? [],
+      })?.records,
+    ).toEqual([
+      {
+        version: 1,
+        kind: "bot",
+        contextId: reviewerBot.contextId,
+        label: "Code Reviewer",
+        environmentId: TEST_ENVIRONMENT_ID,
+        projectId: "bot-reviewer",
+        title: "Code Reviewer",
       },
     ]);
   });
