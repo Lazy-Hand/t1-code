@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
-import { ProjectScriptIcon } from "./project.ts";
+import { ProjectScriptIcon, ProjectScriptTarget } from "./project.ts";
 import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.ts";
 
 export const T3_PROJECT_FILE_NAME = "t3.json";
@@ -28,11 +28,18 @@ export const T3ProjectFileScript = Schema.Struct({
     description: "Display name for the script, shown in the T3 Code scripts menu.",
   }),
   command: trimmedNonEmpty({
-    description: "Shell command executed in a T3 Code terminal at the project root.",
+    description:
+      'Shell command executed in a T3 Code terminal at the project root, or the prompt sent to the agent when target is "agent".',
   }),
   icon: Schema.optionalKey(
     ProjectScriptIcon.annotate({
       description: 'Icon shown next to the script in the scripts menu. Defaults to "play".',
+    }),
+  ),
+  target: Schema.optionalKey(
+    ProjectScriptTarget.annotate({
+      description:
+        'Where running the script sends its command: "terminal" (the default) types it into a T3 Code terminal, and "agent" sends it to the thread\'s agent as a prompt.',
     }),
   ),
   runOnWorktreeCreate: Schema.optionalKey(

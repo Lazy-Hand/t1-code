@@ -2,6 +2,7 @@ import { shortcutLabelForCommand } from "./keybindings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildProjectScript,
   commandForProjectScript,
   nextProjectScriptId,
   releaseClaimedRoles,
@@ -27,11 +28,49 @@ describe("projectScripts helpers", () => {
     expect(nextProjectScriptId("!!!", [])).toBe("script");
   });
 
+  it("persists only non-default target fields and strips terminal-only fields from agent actions", () => {
+    const base = {
+      name: "Dev",
+      command: "bun dev",
+      icon: "play",
+      runOnWorktreeCreate: false,
+      waitForSetup: false,
+      runOnSettle: false,
+      previewUrl: null,
+      autoOpenPreview: false,
+    } as const;
+    expect(buildProjectScript("dev", { ...base, target: "terminal" })).toEqual({
+      id: "dev",
+      name: "Dev",
+      command: "bun dev",
+      icon: "play",
+      runOnWorktreeCreate: false,
+    });
+    expect(
+      buildProjectScript("review", {
+        ...base,
+        target: "agent",
+        runOnWorktreeCreate: true,
+        runOnSettle: true,
+        previewUrl: "http://localhost:3000",
+        autoOpenPreview: true,
+      }),
+    ).toEqual({
+      id: "review",
+      name: "Dev",
+      command: "bun dev",
+      icon: "play",
+      target: "agent",
+      runOnWorktreeCreate: false,
+    });
+  });
+
   it("moves the setup and settle roles to the script that claims them", () => {
     const input = {
       name: "Next",
       command: "true",
       icon: "play",
+      target: "terminal",
       waitForSetup: false,
       previewUrl: null,
       autoOpenPreview: false,

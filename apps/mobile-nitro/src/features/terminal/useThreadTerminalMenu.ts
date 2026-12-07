@@ -117,7 +117,11 @@ export function useThreadTerminalMenu(input: {
     open(terminalId);
   };
 
-  const scripts = settings === undefined ? [] : resolveProjectScripts(settings, project);
+  // This menu only opens terminals; agent actions are driven from web/desktop.
+  const scripts =
+    settings === undefined
+      ? []
+      : resolveProjectScripts(settings, project).filter((script) => script.target !== "agent");
   return [
     ...menuSessions.map((session) => ({
       id: `terminal-session:${session.terminalId}`,

@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type ProjectScript,
   type ProjectScriptIcon,
+  type ProjectScriptTarget,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import {
@@ -55,6 +56,7 @@ import { Label } from "./ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
+import { Toggle, ToggleGroup } from "./ui/toggle-group";
 
 const SCRIPT_ICONS: Array<{ id: ProjectScriptIcon; label: string | Msg }> = [
   { id: "play", label: msg({ context: "icon name, play symbol" })`Play` },
@@ -84,6 +86,7 @@ export interface NewProjectScriptInput {
   name: string;
   command: string;
   icon: ProjectScriptIcon;
+  target: ProjectScriptTarget;
   runOnWorktreeCreate: boolean;
   waitForSetup: boolean;
   runOnSettle: boolean;
@@ -100,6 +103,7 @@ export const EMPTY_PROJECT_SCRIPT_INPUT: NewProjectScriptInput = {
   name: "",
   command: "",
   icon: "play",
+  target: "terminal",
   runOnWorktreeCreate: false,
   waitForSetup: false,
   runOnSettle: false,
@@ -138,6 +142,7 @@ export function editorRequestForScript(
       name: script.name,
       command: script.command,
       icon: script.icon,
+      target: script.target ?? "terminal",
       runOnWorktreeCreate: script.runOnWorktreeCreate,
       waitForSetup: script.runOnWorktreeCreate && script.async === false,
       runOnSettle: script.runOnSettle ?? false,
@@ -294,6 +299,7 @@ function ProjectScriptEditorForm({
   const [name, setName] = useState(request.initial.name);
   const [command, setCommand] = useState(request.initial.command);
   const [icon, setIcon] = useState<ProjectScriptIcon>(request.initial.icon);
+  const [target, setTarget] = useState<ProjectScriptTarget>(request.initial.target);
   const [iconPickerOpen, setIconPickerOpen] = useComposerMenuState(!canEditActions);
   const [runOnWorktreeCreate, setRunOnWorktreeCreate] = useState(
     request.initial.runOnWorktreeCreate,
@@ -386,19 +392,21 @@ function ProjectScriptEditorForm({
         command: commandForProjectScript(scriptIdForValidation),
       });
       const trimmedPreviewUrl = previewUrl.trim();
+      const terminalTarget = target === "terminal";
       payload = {
         name: trimmedName,
         command: trimmedCommand,
         icon,
-        runOnWorktreeCreate,
-        waitForSetup: runOnWorktreeCreate && waitForSetup,
-        runOnSettle,
-        stopOnSettle,
+        target,
+        runOnWorktreeCreate: terminalTarget && runOnWorktreeCreate,
+        waitForSetup: terminalTarget && runOnWorktreeCreate && waitForSetup,
+        runOnSettle: terminalTarget && runOnSettle,
+        stopOnSettle: terminalTarget && stopOnSettle,
         ...((request.scriptId === null && canChangeKeybinding) || changesKeybinding
           ? { keybinding: keybindingRule?.key ?? null }
           : {}),
-        previewUrl: trimmedPreviewUrl.length > 0 ? trimmedPreviewUrl : null,
-        autoOpenPreview: trimmedPreviewUrl.length > 0 ? autoOpenPreview : false,
+        previewUrl: terminalTarget && trimmedPreviewUrl.length > 0 ? trimmedPreviewUrl : null,
+        autoOpenPreview: terminalTarget && trimmedPreviewUrl.length > 0 ? autoOpenPreview : false,
       } satisfies NewProjectScriptInput;
     } catch (error) {
       setValidationError(thrownErrorMessage(error, m) ?? gt`Failed to save action.`);
@@ -446,7 +454,10 @@ function ProjectScriptEditorForm({
       <DialogHeader>
         <DialogTitle>{isEditing ? <T>Edit Action</T> : <T>Add Action</T>}</DialogTitle>
         <DialogDescription>
-          <T>Actions are project-scoped commands you can run from the top bar or keybindings.</T>
+          <T>
+            Actions are project-scoped commands you can run from the top bar, thread details, or
+            keybindings.
+          </T>
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -539,74 +550,106 @@ function ProjectScriptEditorForm({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="script-preview-url">
-                <T>Preview URL (optional)</T>
-              </Label>
-              <Input
-                id="script-preview-url"
-                placeholder="http://localhost:5173"
-                value={previewUrl}
-                onChange={(event) => setPreviewUrl(event.target.value)}
-              />
+              <span className="text-sm font-medium">
+                <T>Operation</T>
+              </span>
+              <ToggleGroup
+                aria-label={gt`Operation`}
+                className="w-full *:flex-1"
+                value={[target]}
+                onValueChange={(next) => {
+                  const value = next[0];
+                  if (value === "terminal" || value === "agent") setTarget(value);
+                }}
+              >
+                <Toggle type="button" value="terminal">
+                  <T>Terminal</T>
+                </Toggle>
+                <Toggle type="button" value="agent">
+                  <T>Agent</T>
+                </Toggle>
+              </ToggleGroup>
               <p className="text-xs text-muted-foreground">
-                <T>Open this URL in the in-app preview when this action runs.</T>
+                {target === "agent" ? (
+                  <T>Sends the command to the thread's agent as a prompt.</T>
+                ) : (
+                  <T>Types the command into the thread's terminal.</T>
+                )}
               </p>
             </div>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
-              <span>
-                <T>Run automatically on worktree creation</T>
-              </span>
-              <Switch
-                checked={runOnWorktreeCreate}
-                onCheckedChange={(checked) => setRunOnWorktreeCreate(Boolean(checked))}
-              />
-            </label>
-            <label
-              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
-                runOnWorktreeCreate ? "" : "opacity-60"
-              }`}
-            >
-              <span>
-                <T>Wait for it to finish before the agent starts</T>
-              </span>
-              <Switch
-                checked={waitForSetup}
-                disabled={!runOnWorktreeCreate}
-                onCheckedChange={(checked) => setWaitForSetup(Boolean(checked))}
-              />
-            </label>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
-              <span>
-                <T>Run in the thread's worktree when the thread settles</T>
-              </span>
-              <Switch
-                checked={runOnSettle}
-                onCheckedChange={(checked) => setRunOnSettle(Boolean(checked))}
-              />
-            </label>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
-              <span>
-                <T>Stop this action when the thread settles</T>
-              </span>
-              <Switch
-                checked={stopOnSettle}
-                onCheckedChange={(checked) => setStopOnSettle(Boolean(checked))}
-              />
-            </label>
-            <label
-              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
-                previewUrl.trim().length === 0 ? "opacity-60" : ""
-              }`}
-            >
-              <span>
-                <T>Open preview automatically when this action runs</T>
-              </span>
-              <Switch
-                checked={autoOpenPreview}
-                disabled={previewUrl.trim().length === 0}
-                onCheckedChange={(checked) => setAutoOpenPreview(Boolean(checked))}
-              />
-            </label>
+            {target === "terminal" ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="script-preview-url">
+                    <T>Preview URL (optional)</T>
+                  </Label>
+                  <Input
+                    id="script-preview-url"
+                    placeholder="http://localhost:5173"
+                    value={previewUrl}
+                    onChange={(event) => setPreviewUrl(event.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    <T>Open this URL in the in-app preview when this action runs.</T>
+                  </p>
+                </div>
+                <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+                  <span>
+                    <T>Run automatically on worktree creation</T>
+                  </span>
+                  <Switch
+                    checked={runOnWorktreeCreate}
+                    onCheckedChange={(checked) => setRunOnWorktreeCreate(Boolean(checked))}
+                  />
+                </label>
+                <label
+                  className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
+                    runOnWorktreeCreate ? "" : "opacity-60"
+                  }`}
+                >
+                  <span>
+                    <T>Wait for it to finish before the agent starts</T>
+                  </span>
+                  <Switch
+                    checked={waitForSetup}
+                    disabled={!runOnWorktreeCreate}
+                    onCheckedChange={(checked) => setWaitForSetup(Boolean(checked))}
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+                  <span>
+                    <T>Run in the thread's worktree when the thread settles</T>
+                  </span>
+                  <Switch
+                    checked={runOnSettle}
+                    onCheckedChange={(checked) => setRunOnSettle(Boolean(checked))}
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+                  <span>
+                    <T>Stop this action when the thread settles</T>
+                  </span>
+                  <Switch
+                    checked={stopOnSettle}
+                    onCheckedChange={(checked) => setStopOnSettle(Boolean(checked))}
+                  />
+                </label>
+                <label
+                  className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
+                    previewUrl.trim().length === 0 ? "opacity-60" : ""
+                  }`}
+                >
+                  <span>
+                    <T>Open preview automatically when this action runs</T>
+                  </span>
+                  <Switch
+                    checked={autoOpenPreview}
+                    disabled={previewUrl.trim().length === 0}
+                    onCheckedChange={(checked) => setAutoOpenPreview(Boolean(checked))}
+                  />
+                </label>
+              </>
+            ) : null}
             {validationError && <p className="text-sm text-destructive">{validationError}</p>}
           </fieldset>
         </form>

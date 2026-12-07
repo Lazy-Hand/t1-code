@@ -1179,7 +1179,8 @@ function ThreadRouteContent(
       ? resolveProjectScripts(
           routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
           selectedThreadProject,
-        )
+          // The mobile terminal menu has no agent delivery path; agent actions stay on web/desktop.
+        ).filter((script) => script.target !== "agent")
       : [],
     terminalSessions: terminalMenuSessions,
     onOpenTerminal: handleOpenTerminal,

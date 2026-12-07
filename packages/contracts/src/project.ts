@@ -33,11 +33,17 @@ export const ProjectScriptIcon = Schema.Literals([
 ]);
 export type ProjectScriptIcon = typeof ProjectScriptIcon.Type;
 
+/** Where an action's command goes when someone runs it by hand. */
+export const ProjectScriptTarget = Schema.Literals(["terminal", "agent"]);
+export type ProjectScriptTarget = typeof ProjectScriptTarget.Type;
+
 export const ProjectScript = Schema.Struct({
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   command: TrimmedNonEmptyString,
   icon: ProjectScriptIcon,
+  /** Absent means terminal, so existing actions keep their behavior. */
+  target: Schema.optional(ProjectScriptTarget),
   runOnWorktreeCreate: Schema.Boolean,
   runOnSettle: Schema.optional(Schema.Boolean),
   stopOnSettle: Schema.optional(Schema.Boolean),

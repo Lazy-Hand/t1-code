@@ -1,5 +1,6 @@
 import { act, render, type Screen } from "../../test/render";
 import { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -87,6 +88,31 @@ describe("project action editor keybinding capture", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(field).toHaveValue("shift+esc");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("project action editor target", () => {
+  it("submits an agent action without terminal-only options", async () => {
+    setup();
+    onSubmit.mockResolvedValue(AsyncResult.success(undefined));
+    await using screen = await render(null);
+    await open(screen, { scriptId: null, initial: EMPTY_PROJECT_SCRIPT_INPUT });
+    await page.getByLabelText("Name").fill("Review");
+    await page.getByLabelText("Command").fill("review the change");
+    await page.getByRole("button", { name: "Agent" }).click();
+
+    await expect
+      .element(page.getByText("Run automatically on worktree creation"))
+      .not.toBeInTheDocument();
+
+    (page.getByRole("button", { name: "Save action" }).element() as HTMLElement).click();
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[1]).toMatchObject({
+      target: "agent",
+      runOnWorktreeCreate: false,
+      runOnSettle: false,
+      previewUrl: null,
+    });
   });
 });
 

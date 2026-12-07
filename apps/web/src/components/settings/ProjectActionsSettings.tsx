@@ -89,6 +89,7 @@ export function ProjectActionsSettings() {
       name: fileScript.name,
       command: fileScript.command,
       icon: fileScript.icon ?? "play",
+      target: fileScript.target ?? "terminal",
       runOnWorktreeCreate: fileScript.runOnWorktreeCreate ?? false,
       waitForSetup: fileScript.runOnWorktreeCreate === true && fileScript.async === false,
       runOnSettle: fileScript.runOnSettle ?? false,

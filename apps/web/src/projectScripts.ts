@@ -14,6 +14,7 @@ export interface ProjectScriptInput {
   readonly name: ProjectScript["name"];
   readonly command: ProjectScript["command"];
   readonly icon: ProjectScript["icon"];
+  readonly target: NonNullable<ProjectScript["target"]>;
   readonly runOnWorktreeCreate: ProjectScript["runOnWorktreeCreate"];
   readonly waitForSetup: boolean;
   readonly runOnSettle: boolean;
@@ -23,21 +24,24 @@ export interface ProjectScriptInput {
 }
 
 export function buildProjectScript(id: string, input: ProjectScriptInput): ProjectScript {
+  const target = input.target === "agent" ? "agent" : null;
+  const terminal = target === null;
   return {
     id,
     name: input.name,
     command: input.command,
     icon: input.icon,
-    runOnWorktreeCreate: input.runOnWorktreeCreate,
-    ...(input.runOnWorktreeCreate && input.waitForSetup ? { async: false } : {}),
-    ...(input.runOnSettle ? { runOnSettle: true } : {}),
-    ...(input.stopOnSettle ? { stopOnSettle: true } : {}),
-    ...(input.previewUrl === null
-      ? {}
-      : {
+    ...(target === null ? {} : { target }),
+    runOnWorktreeCreate: terminal ? input.runOnWorktreeCreate : false,
+    ...(terminal && input.runOnWorktreeCreate && input.waitForSetup ? { async: false } : {}),
+    ...(terminal && input.runOnSettle ? { runOnSettle: true } : {}),
+    ...(terminal && input.stopOnSettle ? { stopOnSettle: true } : {}),
+    ...(terminal && input.previewUrl !== null
+      ? {
           previewUrl: input.previewUrl,
           autoOpenPreview: input.autoOpenPreview,
-        }),
+        }
+      : {}),
   };
 }
 
@@ -45,8 +49,10 @@ export function releaseClaimedRoles(
   script: ProjectScript,
   saved: ProjectScriptInput,
 ): ProjectScript {
-  const releaseSetup = saved.runOnWorktreeCreate && script.runOnWorktreeCreate;
-  const releaseSettle = saved.runOnSettle && script.runOnSettle === true;
+  // Agent actions cannot take a setup or settle role, even when a t3.json import says so.
+  const terminal = saved.target !== "agent";
+  const releaseSetup = terminal && saved.runOnWorktreeCreate && script.runOnWorktreeCreate;
+  const releaseSettle = terminal && saved.runOnSettle && script.runOnSettle === true;
   if (!releaseSetup && !releaseSettle) return script;
   return {
     ...script,

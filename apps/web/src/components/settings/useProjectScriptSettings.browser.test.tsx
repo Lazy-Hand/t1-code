@@ -69,6 +69,7 @@ const input: NewProjectScriptInput = {
   name: lint.name,
   command: lint.command,
   icon: lint.icon,
+  target: "terminal",
   runOnWorktreeCreate: false,
   waitForSetup: false,
   runOnSettle: false,
