@@ -1,24 +1,20 @@
-import {
-  derivePhysicalProjectKey,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
+import { useEffect, useState } from "react";
 
 import { toastManager } from "~/components/ui/toast";
-import { useClientSettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
-import { buildPhysicalToLogicalProjectKeyMap } from "~/sidebarProjectGrouping";
 import { useProjects, useServerConfigs } from "~/state/entities";
-import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "~/state/environments";
+import { useConnectedEnvironmentIds, useEnvironments } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -57,11 +53,66 @@ export function useBotCapableEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   return connectedIds.filter((id) => configs.get(id)?.botsWorkspaceRoot !== undefined);
 }
 
+export interface ScopedBotSummary {
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly bot: BotSummary;
+}
+
+/** Every connected environment's bots, with the workspace stats only the server knows. */
+export function useBotSummaries() {
+  const capableEnvironmentIds = useBotCapableEnvironmentIds();
+  const botProjects = useBotProjects();
+  const { environments } = useEnvironments();
+  const listBots = useAtomCommand(serverEnvironment.listBots, { reportFailure: false });
+
+  const [entries, setEntries] = useState<ReadonlyArray<ScopedBotSummary>>([]);
+  const [loading, setLoading] = useState(false);
+
+  const capableEnvKey = capableEnvironmentIds.join(",");
+  const botProjectsKey = botProjects
+    .map((project) => `${project.environmentId}:${project.id}:${project.title}`)
+    .join(",");
+  const fetchKey = `${capableEnvKey}|${botProjectsKey}`;
+
+  const fetchSummaries = useStableCallback(async (_key: string, isCancelled?: () => boolean) => {
+    if (capableEnvironmentIds.length === 0) {
+      setEntries([]);
+      return;
+    }
+    setLoading(true);
+    const next: ScopedBotSummary[] = [];
+    for (const environmentId of capableEnvironmentIds) {
+      const label =
+        environments.find((environment) => environment.environmentId === environmentId)?.label ??
+        environmentId;
+      const result = await listBots({ environmentId, input: {} });
+      if (isCancelled?.()) return;
+      if (AsyncResult.isSuccess(result)) {
+        for (const bot of result.value.bots) {
+          next.push({ environmentId, environmentLabel: label, bot });
+        }
+      }
+    }
+    if (isCancelled?.()) return;
+    setEntries(next.toSorted((left, right) => left.bot.title.localeCompare(right.bot.title)));
+    setLoading(false);
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches bot workspace summaries from connected servers when the page opens or the bot project list changes
+  useEffect(() => {
+    let cancelled = false;
+    void fetchSummaries(fetchKey, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchKey, fetchSummaries]);
+
+  return { capableEnvironmentIds, entries, loading };
+}
+
 export function useBotCommands() {
   const navigate = useNavigate();
-  const projects = useProjects();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
 
   const listBots = useAtomCommand(serverEnvironment.listBots, { reportFailure: false });
   const getBot = useAtomCommand(serverEnvironment.getBot, { reportFailure: false });
@@ -105,22 +156,6 @@ export function useBotCommands() {
     return false;
   };
 
-  const openBotSettings = (
-    project: Pick<EnvironmentProject, "environmentId" | "id" | "workspaceRoot">,
-  ) => {
-    const mapping = buildPhysicalToLogicalProjectKeyMap({
-      projects,
-      settings: projectGroupingSettings,
-      primaryEnvironmentId,
-    });
-    const physicalKey = derivePhysicalProjectKey(project);
-    const projectKey = mapping.get(physicalKey) ?? physicalKey;
-    void navigate({
-      to: "/projects/$projectKey",
-      params: { projectKey },
-    });
-  };
-
   return {
     listBots,
     getBot,
@@ -131,6 +166,5 @@ export function useBotCommands() {
     deleteBot,
     openThread,
     openBotHomeChat,
-    openBotSettings,
   };
 }

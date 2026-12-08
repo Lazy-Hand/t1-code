@@ -6,14 +6,7 @@ import type { BotDetail, BotMemoryFilePath, EnvironmentId, ProjectId } from "@t3
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT } from "gt-react";
-import {
-  BotIcon,
-  FileTextIcon,
-  LayersIcon,
-  PlusIcon,
-  SettingsIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { BotIcon, FileTextIcon, LayersIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -50,7 +43,6 @@ export function BotMemoryDrawer(props: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly projectTitle?: string;
-  readonly workspaceRoot?: string;
   readonly onSaved?: (bot: BotDetail) => void;
 }) {
   const gt = useGT();
@@ -60,8 +52,7 @@ export function BotMemoryDrawer(props: {
   const canConsolidate = useAtomValue(
     serverEnvironment.consolidateBotMemory.permissionAtom(props.environmentId),
   );
-  const { getBot, updateBotFiles, consolidateBotMemory, openBotSettings, openThread } =
-    useBotCommands();
+  const { getBot, updateBotFiles, consolidateBotMemory, openThread } = useBotCommands();
 
   const [tab, setTab] = useState<MemoryTab>("soul");
   const [loading, setLoading] = useState(false);
@@ -266,8 +257,6 @@ export function BotMemoryDrawer(props: {
     }
   };
 
-  const workspaceRoot = props.workspaceRoot;
-
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPopup className="max-w-2xl">
@@ -286,24 +275,6 @@ export function BotMemoryDrawer(props: {
               >
                 <RefreshIcon refreshing={loading} />
               </Button>
-              {workspaceRoot ? (
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Bot settings`}
-                  onClick={() => {
-                    props.onOpenChange(false);
-                    openBotSettings({
-                      environmentId: props.environmentId,
-                      id: props.projectId,
-                      workspaceRoot,
-                    });
-                  }}
-                >
-                  <SettingsIcon className="size-3.5" />
-                </Button>
-              ) : null}
             </div>
           </div>
           <DialogDescription>

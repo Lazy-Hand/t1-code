@@ -9456,7 +9456,6 @@
   "f9b7998105ccd360": "Speicherkonsolidierung konnte nicht gestartet werden",
   "c3f88f524b3248ce": "Bot-Speicher",
   "fa49e3b8adc068fc": "Bot-Dateien neu laden",
-  "18cbbfcdac8c0c40": "Bot-Einstellungen",
   "6707dcb21c00c806": "Ein Satz, der die Rolle dieses Bots beschreibt",
   "3c5d109d7bd52199": "Inhalt von SOUL.md",
   "9e7bff8cddccc6ba": "Inhalt von MEMORY.md",
@@ -9469,51 +9468,6 @@
   "e489083d2cdfcf12": "Speicher konsolidieren",
   "e27b2867e935412a": "Schließen",
   "77c576ebabb7b2e6": "Speichern",
-  "5abe2b44eb057780": "Bot entfernt",
-  "897448fff5f2b568": "Bot konnte nicht gelöscht werden",
-  "2f885166e1679d00": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Archivnotiz"],
-        "other": [["count"], " Archivnotizen"]
-      }
-    ]
-  ],
-  "b1152e77e67cb38d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Repo"],
-        "other": [["count"], " Repos"]
-      }
-    ]
-  ],
-  "b78f6d558c9a5cbc": ["Projekteinstellungen für ", ["bot"]],
-  "4a4cfc56d55bf80f": [["bot"], " löschen"],
-  "4e8dace9af66d503": "Bots-Breadcrumb",
-  "0e056300c0575b7e": "Bots aktualisieren",
-  "e884af5facb799d1": "Keine Zweckbeschreibung festgelegt.",
-  "e8c572548228a2d1": "Startchat",
-  "8cf96995249f0f50": "Persona & Speicher",
-  "9a11033f47fe373c": "Konsolidieren",
-  "b6363a52eb8619d8": "Bots",
-  "15803be23a4fc975": "Neuer Bot",
-  "d2907304aa2fcb0b": "Dauerhafte Rollen mit Git-gesicherten SOUL.md-Personas und MEMORY.md-Wissen, automatisch über Sitzungen und Modelle hinweg eingefügt.",
-  "fead2da31d774527": "Noch keine Bots",
-  "0a04271cddad065f": "Erstelle einen Bot, um einem Assistenten eine dauerhafte Rolle, Langzeitspeicher und einen eigenen Startchat zu geben.",
-  "5c46a49040e096a0": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " löschen?"
-  ],
-  "6499f5ef2e0398df": "Dadurch werden das Bot-Projekt und seine Threads aus T3 Code entfernt. Optional kann auch der Markdown-Arbeitsbereich auf dem Datenträger gelöscht werden.",
-  "9308f0a107e9e65d": "Bot-Dateien ebenfalls vom Datenträger löschen",
-  "2355f2efe1721d33": "Bot löschen",
   "bc4d9505b7217c54": "Allgemein",
   "a64342526ae051f7": "Persönlicher Helfer mit dauerhaften Notizen und Kontext.",
   "74d3c5a06c16955b": "Architekt",
@@ -9535,6 +9489,7 @@
   "2c2b437431e4cd1d": "Keine Anbieter verfügbar",
   "3723f640c9961143": "Verwendet das Standardmodell der Umgebung, sofern nicht überschrieben.",
   "74bb2b12ba1aa98e": "Wird als Standardmodell für diesen Bot gespeichert.",
+  "15803be23a4fc975": "Neuer Bot",
   "70727bc4157ed560": "Erstelle eine dauerhafte Rolle mit eigenem Arbeitsbereich, SOUL.md-Persona und sitzungsübergreifendem Speicher.",
   "cc5d2f5ce8ee576e": "Umgebung",
   "8be13b1a9a730870": "Vorlage",
@@ -16261,6 +16216,46 @@
   "3943d8479dc44551": "Energiestatus des Hosts abfragen, wenn kein Client im Vordergrund aktiv ist.",
   "d13f97c11d2f322b": "Alle zurücksetzen",
   "cc310b2ec0179edf": "Hintergrundaktivität konfigurieren",
+  "5abe2b44eb057780": "Bot entfernt",
+  "897448fff5f2b568": "Bot konnte nicht gelöscht werden",
+  "2f885166e1679d00": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Archivnotiz"],
+        "other": [["count"], " Archivnotizen"]
+      }
+    ]
+  ],
+  "b1152e77e67cb38d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Repo"],
+        "other": [["count"], " Repos"]
+      }
+    ]
+  ],
+  "4a4cfc56d55bf80f": [["bot"], " löschen"],
+  "e884af5facb799d1": "Keine Zweckbeschreibung festgelegt.",
+  "e8c572548228a2d1": "Startchat",
+  "8cf96995249f0f50": "Persona & Speicher",
+  "9a11033f47fe373c": "Konsolidieren",
+  "d2907304aa2fcb0b": "Dauerhafte Rollen mit Git-gesicherten SOUL.md-Personas und MEMORY.md-Wissen, automatisch über Sitzungen und Modelle hinweg eingefügt.",
+  "fead2da31d774527": "Noch keine Bots",
+  "0a04271cddad065f": "Erstelle einen Bot, um einem Assistenten eine dauerhafte Rolle, Langzeitspeicher und einen eigenen Startchat zu geben.",
+  "5c46a49040e096a0": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " löschen?"
+  ],
+  "6499f5ef2e0398df": "Dadurch werden das Bot-Projekt und seine Threads aus T3 Code entfernt. Optional kann auch der Markdown-Arbeitsbereich auf dem Datenträger gelöscht werden.",
+  "9308f0a107e9e65d": "Bot-Dateien ebenfalls vom Datenträger löschen",
+  "2355f2efe1721d33": "Bot löschen",
   "f9808ed6776e5b04": "Statisches Präfix",
   "902116e86a4329e5": "Semantisches Präfix",
   "696d4f99ef8a6902": "Eigene Anweisungen",

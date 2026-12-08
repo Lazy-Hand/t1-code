@@ -10323,7 +10323,6 @@
   "f9b7998105ccd360": "Nie udało się rozpocząć konsolidacji pamięci",
   "c3f88f524b3248ce": "Pamięć bota",
   "fa49e3b8adc068fc": "Przeładuj pliki bota",
-  "18cbbfcdac8c0c40": "Ustawienia bota",
   "6707dcb21c00c806": "Jedno zdanie opisujące rolę tego bota",
   "3c5d109d7bd52199": "Zawartość SOUL.md",
   "9e7bff8cddccc6ba": "Zawartość MEMORY.md",
@@ -10336,56 +10335,6 @@
   "e489083d2cdfcf12": "Konsoliduj pamięć",
   "e27b2867e935412a": "Zamknij",
   "77c576ebabb7b2e6": "Zapisz",
-  "5abe2b44eb057780": "Usunięto bota",
-  "897448fff5f2b568": "Nie udało się usunąć bota",
-  "2f885166e1679d00": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " zarchiwizowane notatki"],
-        "many": [["count"], " zarchiwizowanych notatek"],
-        "one": [["count"], " zarchiwizowana notatka"],
-        "other": [["count"], " zarchiwizowanych notatek"]
-      }
-    ]
-  ],
-  "b1152e77e67cb38d": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " repozytoria"],
-        "many": [["count"], " repozytoriów"],
-        "one": [["count"], " repozytorium"],
-        "other": [["count"], " repozytoriów"]
-      }
-    ]
-  ],
-  "b78f6d558c9a5cbc": ["Ustawienia projektu dla ", ["bot"]],
-  "4a4cfc56d55bf80f": ["Usuń ", ["bot"]],
-  "4e8dace9af66d503": "Nawigacja botów",
-  "0e056300c0575b7e": "Odśwież boty",
-  "e884af5facb799d1": "Nie ustawiono opisu celu.",
-  "e8c572548228a2d1": "Czat główny",
-  "8cf96995249f0f50": "Persona i pamięć",
-  "9a11033f47fe373c": "Konsoliduj",
-  "b6363a52eb8619d8": "Boty",
-  "15803be23a4fc975": "Nowy bot",
-  "d2907304aa2fcb0b": "Trwałe role z personami SOUL.md i wiedzą MEMORY.md w repozytorium Git, automatycznie wstrzykiwane między sesjami i modelami.",
-  "fead2da31d774527": "Brak botów",
-  "0a04271cddad065f": "Utwórz bota, aby nadać asystentowi trwałą rolę, pamięć długoterminową oraz dedykowany czat główny.",
-  "5c46a49040e096a0": [
-    "Usunąć ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "6499f5ef2e0398df": "Spowoduje to usunięcie projektu bota i jego wątków z T3 Code. Opcjonalnie możesz również usunąć jego folder roboczy Markdown z dysku.",
-  "9308f0a107e9e65d": "Usuń również pliki bota z dysku",
-  "2355f2efe1721d33": "Usuń bota",
   "bc4d9505b7217c54": "Ogólne",
   "a64342526ae051f7": "Osobisty współpracownik z trwałymi notatkami i kontekstem.",
   "74d3c5a06c16955b": "Architekt",
@@ -10407,6 +10356,7 @@
   "2c2b437431e4cd1d": "Brak dostępnych dostawców",
   "3723f640c9961143": "Używa domyślnego modelu środowiska, jeśli nie zostanie nadpisany.",
   "74bb2b12ba1aa98e": "Zapisano jako domyślny model tego bota.",
+  "15803be23a4fc975": "Nowy bot",
   "70727bc4157ed560": "Utwórz trwałą rolę z własnym obszarem roboczym, personą SOUL.md i pamięcią międzysesyjną.",
   "cc5d2f5ce8ee576e": "Środowisko",
   "8be13b1a9a730870": "Szablon",
@@ -17553,6 +17503,51 @@
   "3943d8479dc44551": "Odpytuj stan zasilania hosta, gdy żaden klient na pierwszym planie nie jest aktywny.",
   "d13f97c11d2f322b": "Przywróć wszystko",
   "cc310b2ec0179edf": "Skonfiguruj aktywność w tle",
+  "5abe2b44eb057780": "Usunięto bota",
+  "897448fff5f2b568": "Nie udało się usunąć bota",
+  "2f885166e1679d00": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " zarchiwizowane notatki"],
+        "many": [["count"], " zarchiwizowanych notatek"],
+        "one": [["count"], " zarchiwizowana notatka"],
+        "other": [["count"], " zarchiwizowanych notatek"]
+      }
+    ]
+  ],
+  "b1152e77e67cb38d": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " repozytoria"],
+        "many": [["count"], " repozytoriów"],
+        "one": [["count"], " repozytorium"],
+        "other": [["count"], " repozytoriów"]
+      }
+    ]
+  ],
+  "4a4cfc56d55bf80f": ["Usuń ", ["bot"]],
+  "e884af5facb799d1": "Nie ustawiono opisu celu.",
+  "e8c572548228a2d1": "Czat główny",
+  "8cf96995249f0f50": "Persona i pamięć",
+  "9a11033f47fe373c": "Konsoliduj",
+  "d2907304aa2fcb0b": "Trwałe role z personami SOUL.md i wiedzą MEMORY.md w repozytorium Git, automatycznie wstrzykiwane między sesjami i modelami.",
+  "fead2da31d774527": "Brak botów",
+  "0a04271cddad065f": "Utwórz bota, aby nadać asystentowi trwałą rolę, pamięć długoterminową oraz dedykowany czat główny.",
+  "5c46a49040e096a0": [
+    "Usunąć ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "6499f5ef2e0398df": "Spowoduje to usunięcie projektu bota i jego wątków z T3 Code. Opcjonalnie możesz również usunąć jego folder roboczy Markdown z dysku.",
+  "9308f0a107e9e65d": "Usuń również pliki bota z dysku",
+  "2355f2efe1721d33": "Usuń bota",
   "f9808ed6776e5b04": "Prefiks statyczny",
   "902116e86a4329e5": "Prefiks semantyczny",
   "696d4f99ef8a6902": "Niestandardowe instrukcje",
