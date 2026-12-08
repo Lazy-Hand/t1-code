@@ -6,6 +6,12 @@ import * as NodeURL from "node:url";
 
 import { isEntrypoint } from "./entrypoint.ts";
 
+// Pinned local build: never report telemetry, whatever the launching environment says.
+process.env.T3CODE_TELEMETRY_ENABLED = "false";
+process.env.DO_NOT_TRACK = "1";
+process.env.T3CODE_OTEL_SDK_DISABLED = "true";
+process.env.OTEL_SDK_DISABLED = "true";
+
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
   if (!NodeSea.isSea()) return import("./binMain.ts");
