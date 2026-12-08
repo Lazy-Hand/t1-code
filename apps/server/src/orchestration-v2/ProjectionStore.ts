@@ -81,6 +81,7 @@ import {
   OrchestrationV2RunJson as OrchestrationV2RunJsonSchema,
   OrchestrationV2RuntimeRequestJson as OrchestrationV2RuntimeRequestJsonSchema,
   OrchestrationV2SubagentJson as OrchestrationV2SubagentJsonSchema,
+  OrchestrationV2ThreadContextUsage,
   OrchestrationV2TurnItemJson as OrchestrationV2TurnItemJsonSchema,
   orchestrationV2RunWorkStartedAt,
   RunId,
@@ -683,6 +684,9 @@ export interface ProjectionStoreV2Shape {
   ) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getSubagentCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getRunCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
+  readonly getThreadCompactionCount: (
+    threadId: ThreadId,
+  ) => Effect.Effect<number, ProjectionStoreV2Error>;
   /** Child threads of the thread's app-owned tasks, in task order, without decoding the tasks. */
   readonly listAppOwnedChildThreadIds: (
     threadId: ThreadId,
@@ -822,6 +826,16 @@ export interface ProjectionStoreV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, ProjectionStoreV2Error>;
+  readonly getProviderThread: (
+    providerThreadId: ProviderThreadId,
+  ) => Effect.Effect<OrchestrationV2ProviderThread | null, ProjectionStoreV2Error>;
+  readonly getProviderThreadContextUsage: (
+    providerThreadId: ProviderThreadId,
+  ) => Effect.Effect<OrchestrationV2ThreadContextUsage | null, ProjectionStoreV2Error>;
+  readonly upsertProviderThreadContextUsage: (
+    providerThreadId: ProviderThreadId,
+    usage: OrchestrationV2ThreadContextUsage,
+  ) => Effect.Effect<void, ProjectionStoreV2Error>;
   readonly getThreadWorktreePaths: (options?: {
     readonly includeArchived?: boolean;
   }) => Effect.Effect<
@@ -857,6 +871,7 @@ export interface ProjectionStoreV2Shape {
       | "turnItems"
     > & {
       readonly hasConversation: boolean;
+      readonly compactionCount: number;
       readonly routableSubagents: ReadonlyArray<ProjectionRoutableSubagent>;
     },
     ProjectionStoreV2Error
@@ -1607,6 +1622,9 @@ const decodePullRequestThread = Schema.decodeUnknownEffect(
 const forkRunIdsJson = Schema.fromJsonString(Schema.Array(RunId));
 const decodeForkRunIds = Schema.decodeUnknownEffect(forkRunIdsJson);
 const encodeForkRunIds = Schema.encodeEffect(forkRunIdsJson);
+const contextUsageSnapshotJson = Schema.fromJsonString(OrchestrationV2ThreadContextUsage);
+const decodeContextUsageSnapshot = Schema.decodeUnknownEffect(contextUsageSnapshotJson);
+const encodeContextUsageSnapshot = Schema.encodeEffect(contextUsageSnapshotJson);
 
 const decodeThreadPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJsonSchema),
@@ -6626,10 +6644,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       OR json_array_length(payload_json, '$.attachments') > 0)
               ) AS present
             `;
+            const compactionCount = yield* readThreadCompactionCount(threadId);
             return {
               hasConversation:
                 conversation[0]?.present === 1 ||
                 inheritsForkConversation({ thread, contextTransfers, contextHandoffs }),
+              compactionCount,
               thread,
               runs,
               attempts,
@@ -8054,6 +8074,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.map((rows) => rows[0]?.bytes ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    const readThreadCompactionCount = (threadId: ThreadId) =>
+      sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count
+        FROM orchestration_v2_projection_turn_items
+        WHERE thread_id = ${threadId} AND type = 'compaction' AND status = 'completed'
+      `.pipe(Effect.map((rows) => rows[0]?.count ?? 0));
+    const getThreadCompactionCount: ProjectionStoreV2Shape["getThreadCompactionCount"] = (
+      threadId,
+    ) => readThreadCompactionCount(threadId).pipe(Effect.mapError(controlReadError(threadId)));
     const getRunCount: ProjectionStoreV2Shape["getRunCount"] = (threadId) =>
       sql<{
         count: number;
@@ -11992,6 +12021,54 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return Object.fromEntries(rows.map((row) => [row.thread_id, row.title]));
     }, Effect.mapError(shellSnapshotReadError));
 
+    const getProviderThread = Effect.fn("ProjectionStore.getProviderThread")(function* (
+      providerThreadId: ProviderThreadId,
+    ) {
+      const rows = yield* sql<PayloadRow>`
+        SELECT payload_json
+        FROM orchestration_v2_projection_provider_threads
+        WHERE provider_thread_id = ${providerThreadId}
+        LIMIT 1
+      `;
+      return rows[0] === undefined
+        ? null
+        : yield* decodeProviderThreadPayload(rows[0].payload_json);
+    }, Effect.mapError(shellSnapshotReadError));
+
+    const getProviderThreadContextUsage = Effect.fn(
+      "ProjectionStore.getProviderThreadContextUsage",
+    )(function* (providerThreadId: ProviderThreadId) {
+      const rows = yield* sql<PayloadRow>`
+        SELECT payload_json
+        FROM provider_thread_context_usage_snapshots
+        WHERE provider_thread_id = ${providerThreadId}
+        LIMIT 1
+      `;
+      if (rows[0] === undefined) return null;
+      return yield* decodeContextUsageSnapshot(rows[0].payload_json).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+    }, Effect.mapError(shellSnapshotReadError));
+
+    const upsertProviderThreadContextUsage = Effect.fn(
+      "ProjectionStore.upsertProviderThreadContextUsage",
+    )(function* (providerThreadId: ProviderThreadId, usage: OrchestrationV2ThreadContextUsage) {
+      const payloadJson = yield* encodeContextUsageSnapshot(usage);
+      const updatedAt = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO provider_thread_context_usage_snapshots (
+          provider_thread_id,
+          payload_json,
+          updated_at
+        )
+        VALUES (${providerThreadId}, ${payloadJson}, ${updatedAt})
+        ON CONFLICT(provider_thread_id)
+        DO UPDATE SET
+          payload_json = excluded.payload_json,
+          updated_at = excluded.updated_at
+      `;
+    }, Effect.mapError(shellSnapshotReadError));
+
     const findGuestShareThreadId = Effect.fn("ProjectionStore.findGuestShareThreadId")(function* (
       shareId: GuestShareId,
     ) {
@@ -12165,6 +12242,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getSettlementCandidates: readOnReader(getSettlementCandidates),
       getThreadsWithPullRequests: readOnReader(getThreadsWithPullRequests),
       getThreadTitles: readOnReader(getThreadTitles),
+      getProviderThread: readOnReader(getProviderThread),
+      getProviderThreadContextUsage: readOnReader(getProviderThreadContextUsage),
+      upsertProviderThreadContextUsage,
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),
       getOpenRemoteDelegatedTasks: getOpenRemoteDelegatedTasks.pipe(NodeSqliteClient.readOnly),
@@ -12196,6 +12276,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
       getRunCount: readOnReader(getRunCount),
+      getThreadCompactionCount: readOnReader(getThreadCompactionCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),

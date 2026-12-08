@@ -2593,8 +2593,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
             Layer.mock(BotContextService.BotContextService)({
               botsRoot: "/tmp/bots",
-              prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
-              prepareMentionedBotsContext: () => Effect.succeed(""),
+              prepareTurnContext: () => Effect.succeed(BotContextService.NO_BOT_DELIVERY),
+              prepareMentionedBotsContext: () => Effect.succeed(BotContextService.NO_BOT_DELIVERY),
               loadDelegatedBotContext: (id) =>
                 Effect.succeed(
                   id === botProjectId
@@ -2608,6 +2608,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                     : Option.none(),
                 ),
               invalidateProject: () => Effect.void,
+              invalidateThreadSession: () => Effect.void,
             }),
           );
           return layerOrchestratorService.pipe(Layer.provide(deps));
@@ -2672,10 +2673,11 @@ describe("OrchestratorMcpService provider resolution", () => {
         const first = commands[0] as {
           task: string;
           title?: string;
+          delegatedBotProjectId?: ProjectId;
           modelSelection: { instanceId: string; model: string };
         };
-        assert.include(first.task, "<bot_identity>Code Reviewer SOUL</bot_identity>");
-        assert.include(first.task, "Audit auth.ts");
+        assert.equal(first.task, "Audit auth.ts");
+        assert.equal(first.delegatedBotProjectId, botProjectId);
         assert.equal(first.title, "Code Reviewer: Audit auth.ts");
         assert.deepEqual(first.modelSelection, {
           instanceId: claudeInstanceId,
@@ -2683,6 +2685,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         });
 
         const second = commands[1] as typeof first;
+        assert.equal(second.delegatedBotProjectId, botProjectId);
+        assert.equal(second.task, "Audit auth.ts");
         assert.equal(second.title, "Custom Title");
         assert.deepEqual(second.modelSelection, {
           instanceId: codexInstanceId,
@@ -2690,6 +2694,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         });
 
         const third = commands[2] as typeof first;
+        assert.equal(third.delegatedBotProjectId, botProjectId);
+        assert.equal(third.task, "Fallback check");
         assert.deepEqual(third.modelSelection, {
           instanceId: codexInstanceId,
           model: "gpt-5.4",

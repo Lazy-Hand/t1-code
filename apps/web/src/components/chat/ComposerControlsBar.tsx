@@ -5,7 +5,7 @@ import { type AppModelOption } from "../../modelSelection";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerContextMeter, type LiveTokenUsage } from "./ComposerContextMeter";
 import { ComposerControl } from "./ComposerControl";
@@ -48,6 +48,46 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 // Model and effort share one trigger; it stays filled while its popup is open.
 const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-foreground";
 
+function stripContextWindowSuffix(model: string): string {
+  return model.replace(/\[[^\]]+\]$/, "");
+}
+
+function resolveContextModelLabel(input: {
+  readonly breakdownModel: string | null | undefined;
+  readonly contextModel: { readonly instanceId: ProviderInstanceId; readonly model: string } | null;
+  readonly activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
+  readonly fallbackInstanceId: ProviderInstanceId;
+  readonly fallbackModel: string;
+  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
+}): string {
+  const breakdownModel = input.breakdownModel?.trim() || null;
+  const targetInstanceId =
+    input.contextModel?.instanceId ??
+    input.activeThreadModelSelection?.instanceId ??
+    input.fallbackInstanceId;
+  const targetModel = breakdownModel ?? input.contextModel?.model ?? input.fallbackModel;
+  const entry =
+    input.providerInstanceEntries.find((candidate) => candidate.instanceId === targetInstanceId) ??
+    null;
+  const options = input.modelOptionsByInstance.get(targetInstanceId) ?? [];
+  const targetBase = stripContextWindowSuffix(targetModel);
+  const activeModel = input.activeThreadModelSelection?.model;
+  const option =
+    resolveModelPickerSelectedModel({
+      driverKind: entry?.driverKind,
+      model: targetModel,
+      options,
+    }) ??
+    options.find((candidate) => candidate.aliases?.includes(targetModel)) ??
+    options.find(
+      (candidate) =>
+        candidate.slug === activeModel && stripContextWindowSuffix(candidate.slug) === targetBase,
+    ) ??
+    options.find((candidate) => stripContextWindowSuffix(candidate.slug) === targetBase);
+  return option ? getDisplayModelName(option) : targetModel;
+}
+
 export function ComposerControlsBar(props: {
   environmentId: EnvironmentId;
   workspaceCwd: string | null;
@@ -85,6 +125,8 @@ export function ComposerControlsBar(props: {
   onProviderModelSelect: ChatComposerProps["onProviderModelSelect"];
   activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
   contextWindow: ContextWindowSnapshot | null;
+  /** The model that actually owns the active conversation's context window. */
+  contextModel?: { readonly instanceId: ProviderInstanceId; readonly model: string } | null;
   /** The conversation whose live session reports the breakdown; null for a draft. */
   contextThreadId: ThreadId | null;
   /** The conversation's latest usage, so the ring can show the generation speed. */
@@ -134,6 +176,7 @@ export function ComposerControlsBar(props: {
     onProviderModelSelect,
     activeThreadModelSelection,
     contextWindow,
+    contextModel = null,
     contextThreadId,
     liveUsage,
     selectedModelForPickerWithCustomFallback,
@@ -199,7 +242,11 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
-  const [contextMeterOpen, setContextMeterOpen] = useState(false);
+  const [openContextThreadId, setOpenContextThreadId] = useState<ThreadId | null>(null);
+  const contextMeterOpen = contextThreadId !== null && openContextThreadId === contextThreadId;
+  const setContextMeterOpen = (open: boolean) => {
+    setOpenContextThreadId(open ? contextThreadId : null);
+  };
   const contextUsage = useEnvironmentQuery(
     contextMeterOpen && contextThreadId !== null
       ? orchestrationEnvironment.threadContextUsage({
@@ -208,22 +255,45 @@ export function ComposerControlsBar(props: {
         })
       : null,
   );
+  const contextWindowUpdatedAt = contextWindow?.updatedAt ?? null;
+  const refreshContextUsage = useStableCallback(contextUsage.refresh);
+  const lastContextRefreshRef = useRef<{ threadId: ThreadId; updatedAt: string } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the open context breakdown when the active thread reports newer token usage
+  useEffect(() => {
+    if (!contextMeterOpen || contextThreadId === null || contextWindowUpdatedAt === null) {
+      lastContextRefreshRef.current = null;
+      return;
+    }
+    const previous = lastContextRefreshRef.current;
+    lastContextRefreshRef.current = {
+      threadId: contextThreadId,
+      updatedAt: contextWindowUpdatedAt,
+    };
+    if (
+      previous !== null &&
+      previous.threadId === contextThreadId &&
+      previous.updatedAt !== contextWindowUpdatedAt
+    ) {
+      refreshContextUsage();
+    }
+  }, [contextMeterOpen, contextThreadId, contextWindowUpdatedAt, refreshContextUsage]);
   const contextPickerInstanceId = providerCatalogPending
     ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
     : selectedInstanceId;
   const contextPickerModel = providerCatalogPending
     ? (activeThreadModelSelection?.model ?? selectedModelForPickerWithCustomFallback)
     : selectedModelForPickerWithCustomFallback;
-  const contextModelEntry =
-    providerInstanceEntries.find((entry) => entry.instanceId === contextPickerInstanceId) ?? null;
-  const contextModelOption = resolveModelPickerSelectedModel({
-    driverKind: contextModelEntry?.driverKind,
-    model: contextPickerModel,
-    options: modelOptionsByInstance.get(contextPickerInstanceId) ?? [],
+  const contextModelLabel = resolveContextModelLabel({
+    breakdownModel: contextUsage.data?.model,
+    contextModel,
+    activeThreadModelSelection,
+    fallbackInstanceId: contextPickerInstanceId,
+    fallbackModel: contextPickerModel,
+    providerInstanceEntries,
+    modelOptionsByInstance,
   });
-  const contextModelLabel = contextModelOption
-    ? getDisplayModelName(contextModelOption)
-    : contextPickerModel;
+  const rateScopeKey =
+    contextThreadId === null ? null : `${contextThreadId}:${liveUsage?.turnId ?? ""}`;
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -313,7 +383,9 @@ export function ComposerControlsBar(props: {
           usage={contextWindow}
           modelLabel={contextModelLabel}
           breakdown={contextUsage.data}
+          breakdownPending={contextUsage.isPending}
           liveUsage={liveUsage}
+          rateScopeKey={rateScopeKey}
           open={contextMeterOpen}
           onOpenChange={setContextMeterOpen}
           size={controlSize}

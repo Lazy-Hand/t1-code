@@ -12,10 +12,38 @@ export const BOT_SOUL_FILENAME = "SOUL.md";
 export const BOT_MEMORY_FILENAME = "MEMORY.md";
 export const BOT_MEMORY_DIRNAME = "memory";
 export const BOT_MEMORY_README_FILENAME = "README.md";
+const MAX_BOT_ARCHIVE_FILES_IN_PROMPT = 50;
+const MENTIONED_BOT_MAX_SOUL_BYTES = 4096;
+const MENTIONED_BOT_MAX_MEMORY_BYTES = 4096;
 
 // Antigravity/ACP parses slash commands anywhere in the prompt; inserting U+2060 keeps quoted ones inert.
 const QUOTED_SLASH_COMMAND = /(?<=^|\s)\/(?=[^\s/]+(?:\s|$))/gu;
 const quoteSlashCommands = (text: string): string => text.replace(QUOTED_SLASH_COMMAND, "/\u2060");
+
+const BOT_ENVELOPE_TAG_PATTERN =
+  /<(?=\/?(?:bot_identity|bot_memory|bot_memory_protocol|mentioned_bot|mentioned_bot_protocol|bot_delegation_protocol)\b)/gi;
+
+export { MAX_BOT_ARCHIVE_FILES_IN_PROMPT };
+
+function escapeBotPayloadText(text: string): string {
+  return text.replace(BOT_ENVELOPE_TAG_PATTERN, "&lt;");
+}
+
+function formatArchiveListing(
+  memoryFiles: ReadonlyArray<string>,
+  totalMemoryFiles?: number,
+): string {
+  if (memoryFiles.length === 0) return "- (none yet)";
+  const shown = memoryFiles.slice(0, MAX_BOT_ARCHIVE_FILES_IN_PROMPT);
+  const total = Math.max(shown.length, totalMemoryFiles ?? memoryFiles.length);
+  const lines = shown.map((file) => `- memory/${escapeBotPayloadText(quoteSlashCommands(file))}`);
+  if (total > shown.length) {
+    lines.push(
+      `- ... (${total - shown.length} more archive files under ${BOT_MEMORY_DIRNAME}/; ${total} total)`,
+    );
+  }
+  return lines.join("\n");
+}
 
 export function botsFolderRoot(baseDir: string, path: Path.Path): string {
   return path.resolve(baseDir, "bots");
@@ -217,41 +245,19 @@ export function buildBotContextBlock(input: {
   readonly soul: string;
   readonly memory: string;
   readonly memoryFiles: ReadonlyArray<string>;
+  readonly totalMemoryFiles?: number;
   readonly maxSoulBytes?: number;
   readonly maxMemoryBytes?: number;
 }): string {
-  const maxSoulBytes = input.maxSoulBytes ?? DEFAULT_BOT_MAX_SOUL_BYTES;
   const maxMemoryBytes = input.maxMemoryBytes ?? DEFAULT_BOT_MAX_MEMORY_BYTES;
-  const soul = truncateUtf8(quoteSlashCommands(input.soul.trim()), maxSoulBytes);
-  const memory = truncateUtf8(quoteSlashCommands(input.memory.trim()), maxMemoryBytes);
-  const archiveListing =
-    input.memoryFiles.length > 0
-      ? input.memoryFiles.map((file) => `- memory/${file}`).join("\n")
-      : "- (none yet)";
+  const { identitySection, memorySection } = buildBotPersonaAndMemorySections({
+    ...input,
+    archiveHeading: "Available archive files in workspace:",
+  });
 
   const sections = [
-    [
-      `<bot_identity slug="${input.slug}" title="${escapeXml(input.title)}">`,
-      ...(input.purpose.trim() ? [`Purpose: ${quoteSlashCommands(input.purpose.trim())}`, ""] : []),
-      soul.text || "(SOUL.md is empty.)",
-      ...(soul.truncated
-        ? ["\n[SOUL.md truncated at byte limit; read SOUL.md directly if needed.]"]
-        : []),
-      "</bot_identity>",
-    ].join("\n"),
-    [
-      "<bot_memory>",
-      memory.text || "(MEMORY.md is empty.)",
-      ...(memory.truncated
-        ? [
-            "\n[MEMORY.md truncated at byte limit; read MEMORY.md directly and archive older entries to memory/*.md.]",
-          ]
-        : []),
-      "",
-      "Available archive files in workspace:",
-      archiveListing,
-      "</bot_memory>",
-    ].join("\n"),
+    identitySection,
+    memorySection,
     [
       "<bot_memory_protocol>",
       `- Your workspace directory IS your persistent persona & memory folder (\`${BOT_SOUL_FILENAME}\`, \`${BOT_MEMORY_FILENAME}\`, \`${BOT_MEMORY_DIRNAME}/\`).`,
@@ -272,23 +278,28 @@ function buildBotPersonaAndMemorySections(input: {
   readonly soul: string;
   readonly memory: string;
   readonly memoryFiles: ReadonlyArray<string>;
+  readonly totalMemoryFiles?: number;
   readonly archiveHeading: string;
   readonly maxSoulBytes?: number;
   readonly maxMemoryBytes?: number;
 }) {
   const maxSoulBytes = input.maxSoulBytes ?? DEFAULT_BOT_MAX_SOUL_BYTES;
   const maxMemoryBytes = input.maxMemoryBytes ?? DEFAULT_BOT_MAX_MEMORY_BYTES;
-  const soul = truncateUtf8(quoteSlashCommands(input.soul.trim()), maxSoulBytes);
-  const memory = truncateUtf8(quoteSlashCommands(input.memory.trim()), maxMemoryBytes);
-  const archiveListing =
-    input.memoryFiles.length > 0
-      ? input.memoryFiles.map((file) => `- memory/${file}`).join("\n")
-      : "- (none yet)";
+  const soul = truncateUtf8(
+    escapeBotPayloadText(quoteSlashCommands(input.soul.trim())),
+    maxSoulBytes,
+  );
+  const memory = truncateUtf8(
+    escapeBotPayloadText(quoteSlashCommands(input.memory.trim())),
+    maxMemoryBytes,
+  );
+  const purpose = escapeBotPayloadText(quoteSlashCommands(input.purpose.trim()));
+  const archiveListing = formatArchiveListing(input.memoryFiles, input.totalMemoryFiles);
 
   return {
     identitySection: [
-      `<bot_identity slug="${input.slug}" title="${escapeXml(input.title)}">`,
-      ...(input.purpose.trim() ? [`Purpose: ${quoteSlashCommands(input.purpose.trim())}`, ""] : []),
+      `<bot_identity slug="${escapeXml(input.slug)}" title="${escapeXml(input.title)}">`,
+      ...(purpose ? [`Purpose: ${purpose}`, ""] : []),
       soul.text || "(SOUL.md is empty.)",
       ...(soul.truncated
         ? ["\n[SOUL.md truncated at byte limit; read SOUL.md directly if needed.]"]
@@ -320,11 +331,20 @@ export function buildMentionedBotContextBlock(input: {
   readonly soul: string;
   readonly memory: string;
   readonly memoryFiles: ReadonlyArray<string>;
+  readonly totalMemoryFiles?: number;
   readonly maxSoulBytes?: number;
   readonly maxMemoryBytes?: number;
 }): string {
   const { identitySection, memorySection } = buildBotPersonaAndMemorySections({
     ...input,
+    maxSoulBytes: Math.min(
+      input.maxSoulBytes ?? DEFAULT_BOT_MAX_SOUL_BYTES,
+      MENTIONED_BOT_MAX_SOUL_BYTES,
+    ),
+    maxMemoryBytes: Math.min(
+      input.maxMemoryBytes ?? DEFAULT_BOT_MAX_MEMORY_BYTES,
+      MENTIONED_BOT_MAX_MEMORY_BYTES,
+    ),
     archiveHeading: "Available archive files in bot workspace:",
   });
   return [
@@ -342,6 +362,28 @@ export function buildMentionedBotContextBlock(input: {
   ].join("\n");
 }
 
+export function buildMentionedBotStubBlock(input: {
+  readonly projectId: ProjectId;
+  readonly slug: string;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly reason: "already_provided" | "budget_exceeded";
+}): string {
+  const flag = input.reason === "already_provided" ? `unchanged="true"` : `budget_exceeded="true"`;
+  const summary =
+    input.reason === "already_provided"
+      ? `- Persona and memory for bot "${escapeBotPayloadText(input.title)}" were already provided earlier in this session and have not changed; reuse them from earlier in the conversation.`
+      : `- Omitted full persona and memory for bot "${escapeBotPayloadText(input.title)}" to stay within the remaining context window budget.`;
+  return [
+    `<mentioned_bot project_id="${escapeXml(input.projectId)}" slug="${escapeXml(input.slug)}" title="${escapeXml(input.title)}" workspace_root="${escapeXml(input.workspaceRoot)}" ${flag}>`,
+    "<mentioned_bot_protocol>",
+    summary,
+    `- Read \`${input.workspaceRoot}/${BOT_SOUL_FILENAME}\`, \`${input.workspaceRoot}/${BOT_MEMORY_FILENAME}\`, or \`${input.workspaceRoot}/${BOT_MEMORY_DIRNAME}/*.md\` directly if you need details, or call \`delegate_task\` with \`botProjectId: ${JSON.stringify(input.projectId)}\` to run this bot with its own persona, memory, and default model.`,
+    "</mentioned_bot_protocol>",
+    "</mentioned_bot>",
+  ].join("\n");
+}
+
 export function buildDelegatedBotContextBlock(input: {
   readonly projectId: ProjectId;
   readonly slug: string;
@@ -351,6 +393,7 @@ export function buildDelegatedBotContextBlock(input: {
   readonly soul: string;
   readonly memory: string;
   readonly memoryFiles: ReadonlyArray<string>;
+  readonly totalMemoryFiles?: number;
   readonly maxSoulBytes?: number;
   readonly maxMemoryBytes?: number;
 }): string {
@@ -364,7 +407,7 @@ export function buildDelegatedBotContextBlock(input: {
     memorySection,
     "",
     "<bot_delegation_protocol>",
-    `- You are running as bot "${input.title}" delegated to work inside the parent project's checkout.`,
+    `- You are running as bot "${escapeBotPayloadText(input.title)}" delegated to work inside the parent project's checkout.`,
     "- Follow your persona (`<bot_identity>`) and memory (`<bot_memory>`).",
     `- Your working directory is the parent project workspace (not your bot folder). Your persistent memory files live at \`${input.workspaceRoot}\` (\`${BOT_SOUL_FILENAME}\`, \`${BOT_MEMORY_FILENAME}\`, \`${BOT_MEMORY_DIRNAME}/\`).`,
     "- Complete the delegated task below and report the results clearly.",
@@ -378,10 +421,7 @@ export function buildConsolidationPrompt(input: {
   readonly memoryFiles: ReadonlyArray<string>;
   readonly recentThreadsSummary: string;
 }): string {
-  const archiveFiles =
-    input.memoryFiles.length > 0
-      ? input.memoryFiles.map((file) => `- memory/${file}`).join("\n")
-      : "- (none yet)";
+  const archiveFiles = formatArchiveListing(input.memoryFiles);
   return [
     `Consolidate persistent memory for bot "${input.botTitle}".`,
     "",

@@ -685,6 +685,22 @@ export default function ChatView(props: ChatViewProps) {
     serverProjection,
     activeProviderThread,
   );
+  const activeContextTurn =
+    activeThreadLiveTokenUsage === null
+      ? null
+      : (serverProjection?.providerTurns.findLast(
+          (turn) =>
+            (activeProviderThread == null || turn.providerThreadId === activeProviderThread.id) &&
+            turn.tokenUsage === activeThreadLiveTokenUsage,
+        ) ?? null);
+  const activeContextLiveUsage =
+    activeThreadLiveTokenUsage === null
+      ? null
+      : {
+          outputTokens: activeThreadLiveTokenUsage.outputTokens,
+          updatedAt: activeThreadLiveTokenUsage.updatedAt,
+          turnId: activeContextTurn?.id ?? null,
+        };
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const hasDeferredTurnWork = serverVisibleTurnItems.some(
@@ -1746,6 +1762,22 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
+  const activeContextModelInstanceId =
+    activeProviderThread?.providerInstanceId ??
+    reportedModelSelection?.instanceId ??
+    activeThread?.modelSelection.instanceId ??
+    null;
+  const activeContextModel =
+    activeContextTurn?.model !== undefined && activeContextModelInstanceId !== null
+      ? { instanceId: activeContextModelInstanceId, model: activeContextTurn.model }
+      : reportedModelSelection !== null
+        ? { instanceId: reportedModelSelection.instanceId, model: reportedModelSelection.model }
+        : activeThread
+          ? {
+              instanceId: activeThread.modelSelection.instanceId,
+              model: activeThread.modelSelection.model,
+            }
+          : null;
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(
     serverProjection,
     serverThreadShell,
@@ -4269,7 +4301,8 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 activeThreadModelSelection={activeThread?.modelSelection}
                                 contextWindow={activeContextWindow}
-                                liveUsage={activeThreadLiveTokenUsage}
+                                contextModel={activeContextModel}
+                                liveUsage={activeContextLiveUsage}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}

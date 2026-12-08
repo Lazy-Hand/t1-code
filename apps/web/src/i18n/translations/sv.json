@@ -9672,10 +9672,12 @@
   "af52121a8d2b19d9": "Komprimerar inte automatiskt",
   "a082cfba804653ff": ["Kontext: ", ["used"], " % använt"],
   "39baa54ba2d58d5a": ["Kontext: ", ["used"], " tokens använda"],
+  "b07c7fe7b2ef021a": ["Kontext: ", ["percent"], " % (", ["used"], " / ", ["max"], ")"],
   "4e93398187ffe236": [["rate"], " tok/s"],
   "f70dcd91536eb023": "Kontextfönster",
   "e284d76bb8a2f715": [["used"], " av ", ["max"], " token"],
   "06ccbd71b0b70931": [["left"], " kvar"],
+  "7606f5c42a247b44": "Läser in fördelning…",
   "82ff96c2f957fcc0": "Den här sessionen har ingen uppdelning per kategori.",
   "af8cf253663d2106": "Systemprompt",
   "38e3fa341c74d3b5": "Verktygsdefinitioner",
@@ -9686,16 +9688,41 @@
   "44ab9ae13e7e2157": "Verktygsresultat",
   "33a5e8d885d2f481": "Autokomprimeringsbuffert",
   "1e362a8a5cad5a9d": "Komprimeringsreserv",
-  "43bad790af5c676e": "Uppskjutna verktyg",
   "0e41d5b23fff4d46": "Instruktioner",
-  "499f20637b114057": [["count"], " verktyg"],
-  "33471014fceaa12e": [["count"], " MCP-verktyg"],
-  "77160d499a814870": [["count"], " filer"],
-  "6d6b72a4d8c3eac4": [["count"], " agenter"],
-  "4fbefb1c7c9b4642": [["count"], " färdigheter"],
+  "fdc1d111c1e2d0b6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verktyg"],
+        "other": [["count"], " verktyg"]
+      }
+    ]
+  ],
+  "7296480cb9ca1fb1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " MCP-verktyg"],
+        "other": [["count"], " MCP-verktyg"]
+      }
+    ]
+  ],
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " färdighet"],
+        "other": [["count"], " färdigheter"]
+      }
+    ]
+  ],
   "e95f390309d81bf8": "Meddelanden och sammanfattning",
   "5f0d40b5e03b327c": "Verktygsutdata",
   "b67dfd6af7548dc9": "Fäst",
+  "a1b8d5b2b09e1c48": "Reserverat",
   "4d6e99a8f2d89906": "Öppna leverantörsinställningar",
   "4a2910e1cc245da8": "Ingen leverantör tillgänglig",
   "bfe31dadc9126bc6": "Urklipps-API:t är inte tillgängligt vid kopiering av tråd-ID:t för Codex-feedback.",

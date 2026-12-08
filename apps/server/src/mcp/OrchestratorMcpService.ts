@@ -3205,9 +3205,7 @@ const make = Effect.gen(function* () {
         (delegatedBot === undefined
           ? undefined
           : promptTitle(`${delegatedBot.title}: ${input.task}`));
-      const baseTask = taskPrompt(input);
-      const effectiveTask =
-        delegatedBot === undefined ? baseTask : `${delegatedBot.contextBlock}\n\n${baseTask}`;
+      const effectiveTask = taskPrompt(input);
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3306,6 +3304,9 @@ const make = Effect.gen(function* () {
               parentNodeId,
               task: effectiveTask,
               ...(effectiveTitle === undefined ? {} : { title: effectiveTitle }),
+              ...(delegatedBot === undefined
+                ? {}
+                : { delegatedBotProjectId: delegatedBot.project.id }),
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,

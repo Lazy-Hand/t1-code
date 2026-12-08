@@ -496,6 +496,8 @@ export interface ChatComposerProps {
   activeThreadModelSelection: ModelSelection | null | undefined;
   /** The active conversation's context window, when the provider reports one. */
   contextWindow: ContextWindowSnapshot | null;
+  /** The model that actually owns the active conversation's context window. */
+  contextModel?: { readonly instanceId: ProviderInstanceId; readonly model: string } | null;
   /** The conversation's latest usage, so the ring can show the generation speed. */
   liveUsage: LiveTokenUsage | null;
   reportedModelSelection?: ModelSelection | null;
@@ -2995,6 +2997,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onProviderModelSelect={onProviderModelSelect}
         activeThreadModelSelection={activeThreadModelSelection}
         contextWindow={props.contextWindow}
+        contextModel={props.contextModel ?? null}
         contextThreadId={activeThread?.id ?? null}
         liveUsage={props.liveUsage}
         selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}

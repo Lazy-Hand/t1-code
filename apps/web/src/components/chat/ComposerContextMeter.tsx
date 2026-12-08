@@ -4,15 +4,21 @@ import type {
   OrchestrationV2ThreadContextUsage,
   OrchestrationV2ThreadContextUsageCategory,
 } from "@t3tools/contracts";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, part, plural, useGT, useLocale, useMessages } from "gt-react";
 import { LayersIcon } from "lucide-react";
 import { memo, type ReactNode } from "react";
 
-import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { formatContextWindowTokens } from "~/lib/contextWindow";
-import { cn } from "~/lib/utils";
 import { useOutputTokensPerSecond } from "~/hooks/useOutputTokensPerSecond";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
+import {
+  contextWindowAutoCompactTick,
+  contextWindowTone,
+  formatContextWindowTokens,
+  type ContextWindowTone,
+} from "~/lib/contextWindow";
+import { cn } from "~/lib/utils";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { useComposerMenuProps } from "./composerEventScope";
@@ -21,13 +27,6 @@ const RING_SIZE = 16;
 const RING_STROKE = 2.5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-function contextTone(usedPercentage: number | null): "normal" | "warning" | "error" {
-  if (usedPercentage === null) return "normal";
-  if (usedPercentage >= 90) return "error";
-  if (usedPercentage >= 80) return "warning";
-  return "normal";
-}
 
 const RING_TONE_CLASS = {
   normal: "stroke-foreground/75",
@@ -52,10 +51,10 @@ const CATEGORY_SWATCH_CLASS: Record<string, string> = {
   custom_agents: "bg-success/70",
   skills: "bg-success/45",
   conversation: "bg-foreground/45",
+  messages: "bg-foreground/45",
   tool_results: "bg-foreground/30",
   autocompact_buffer: "bg-warning/65",
   compact_buffer: "bg-warning/45",
-  deferred_tools: "bg-foreground/20",
 };
 const DEFAULT_CATEGORY_SWATCH_CLASS = "bg-foreground/30";
 
@@ -65,7 +64,9 @@ const PINNED_CATEGORY_IDS = new Set(["system_prompt", "system_tools"]);
 export type LiveTokenUsage = Pick<
   OrchestrationV2ProviderTurnTokenUsage,
   "outputTokens" | "updatedAt"
->;
+> & {
+  readonly turnId?: string | null | undefined;
+};
 
 function categorySwatchClass(id: string): string {
   return CATEGORY_SWATCH_CLASS[id] ?? DEFAULT_CATEGORY_SWATCH_CLASS;
@@ -76,7 +77,7 @@ function ContextRing({
   tone,
 }: {
   usedPercentage: number | null;
-  tone: "normal" | "warning" | "error";
+  tone: ContextWindowTone;
 }) {
   const filled = usedPercentage === null ? 0 : Math.max(0, Math.min(100, usedPercentage));
   const dash = (filled / 100) * RING_CIRCUMFERENCE;
@@ -116,13 +117,13 @@ function MeterRow({
   detail,
   value,
   swatchClass,
-  pinned = false,
+  badge = null,
 }: {
   label: string;
   detail: string | null;
   value: string;
   swatchClass: string;
-  pinned?: boolean;
+  badge?: "pinned" | "reserved" | null;
 }) {
   return (
     <li className="flex items-start justify-between gap-3">
@@ -134,9 +135,13 @@ function MeterRow({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-xs font-medium text-foreground/85">{label}</span>
-            {pinned ? (
+            {badge === "pinned" ? (
               <span className="shrink-0 rounded bg-muted px-1 py-px text-3xs text-muted-foreground">
                 <T>Pinned</T>
+              </span>
+            ) : badge === "reserved" ? (
+              <span className="shrink-0 rounded bg-muted px-1 py-px text-3xs text-muted-foreground">
+                <T>Reserved</T>
               </span>
             ) : null}
           </div>
@@ -154,9 +159,11 @@ function MeterRow({
 function CategoryRow({
   category,
   value,
+  badge,
 }: {
   category: OrchestrationV2ThreadContextUsageCategory;
   value: string;
+  badge?: "pinned" | "reserved" | null;
 }) {
   const gt = useGT();
   return (
@@ -165,7 +172,7 @@ function CategoryRow({
       detail={categoryDetail(category, gt)}
       value={value}
       swatchClass={categorySwatchClass(category.id)}
-      pinned={PINNED_CATEGORY_IDS.has(category.id)}
+      badge={badge ?? (PINNED_CATEGORY_IDS.has(category.id) ? "pinned" : null)}
     />
   );
 }
@@ -189,6 +196,7 @@ function categoryLabel(category: OrchestrationV2ThreadContextUsageCategory, gt: 
     case "skills":
       return gt`Skills`;
     case "conversation":
+    case "messages":
       return gt`Conversation`;
     case "tool_results":
       return gt`Tool results`;
@@ -196,8 +204,6 @@ function categoryLabel(category: OrchestrationV2ThreadContextUsageCategory, gt: 
       return gt`Auto-compact buffer`;
     case "compact_buffer":
       return gt`Compaction reserve`;
-    case "deferred_tools":
-      return gt`Deferred tools`;
     default:
       return category.name ?? category.id;
   }
@@ -212,16 +218,27 @@ function categoryDetail(
     case "system_prompt":
       return gt`Instructions`;
     case "system_tools":
-      return count === null ? null : gt`${{ count }} tools`;
+      return count === null
+        ? null
+        : gt`${plural({ count }, { one: part`${{ count }} tool`, other: part`${{ count }} tools` })}`;
     case "mcp_tools":
-      return count === null ? null : gt`${{ count }} MCP tools`;
+      return count === null
+        ? null
+        : gt`${plural({ count }, { one: part`${{ count }} MCP tool`, other: part`${{ count }} MCP tools` })}`;
     case "memory_files":
-      return count === null ? null : gt`${{ count }} files`;
+      return count === null
+        ? null
+        : gt`${plural({ count }, { one: part`${{ count }} file`, other: part`${{ count }} files` })}`;
     case "custom_agents":
-      return count === null ? null : gt`${{ count }} agents`;
+      return count === null
+        ? null
+        : gt`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`;
     case "skills":
-      return count === null ? null : gt`${{ count }} skills`;
+      return count === null
+        ? null
+        : gt`${plural({ count }, { one: part`${{ count }} skill`, other: part`${{ count }} skills` })}`;
     case "conversation":
+    case "messages":
       return gt`Messages and summary`;
     case "tool_results":
       return gt`Tool output`;
@@ -238,7 +255,9 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
   usage,
   modelLabel,
   breakdown,
+  breakdownPending = false,
   liveUsage,
+  rateScopeKey = null,
   open,
   onOpenChange,
   size = "sm",
@@ -246,8 +265,10 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
   usage: ContextWindowSnapshot;
   modelLabel: string;
   breakdown: OrchestrationV2ThreadContextUsage | null;
+  breakdownPending?: boolean;
   /** The conversation's latest usage report, which the speed readout samples. */
   liveUsage: LiveTokenUsage | null;
+  rateScopeKey?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: ComposerControlSize;
@@ -257,10 +278,13 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
   const locale = useLocale();
   const formattingLocale = useFormattingLocale();
   const composerMenuProps = useComposerMenuProps();
-  const tokensPerSecond = useOutputTokensPerSecond(liveUsage);
+  const tokensPerSecond = useOutputTokensPerSecond(
+    liveUsage,
+    rateScopeKey ?? liveUsage?.turnId ?? null,
+  );
 
   const usedPercentage = usage.usedPercentage;
-  const tone = contextTone(usedPercentage);
+  const tone = contextWindowTone(usedPercentage);
   const usedTokens = formatContextWindowTokens(usage.usedTokens, formattingLocale);
   const maxTokens = usage.maxTokens ?? null;
   const maxTokensLabel =
@@ -289,12 +313,30 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
       : null;
   const breakdownPercentage =
     breakdown !== null ? Math.max(0, Math.min(100, Math.round(breakdown.percentage))) : null;
-  const categoryRows =
+  const usedRows =
+    breakdown === null
+      ? []
+      : breakdown.categories.filter((category) => category.kind === "used" && category.tokens > 0);
+  const bufferRows =
     breakdown === null
       ? []
       : breakdown.categories.filter(
-          (category) => category.kind === "used" || category.kind === "buffer",
+          (category) => category.kind === "buffer" && category.tokens > 0,
         );
+
+  const usedBarPercent =
+    breakdown !== null && breakdown.maxTokens > 0
+      ? Math.min(100, (breakdown.usedTokens / breakdown.maxTokens) * 100)
+      : 0;
+  const bufferTokens = bufferRows.reduce((sum, category) => sum + category.tokens, 0);
+  const bufferBarPercent =
+    breakdown !== null && breakdown.maxTokens > 0
+      ? Math.max(0, Math.min(100 - usedBarPercent, (bufferTokens / breakdown.maxTokens) * 100))
+      : 0;
+
+  const activeMaxTokens = breakdown !== null ? breakdown.maxTokens : maxTokens;
+  const activeThreshold = breakdown !== null ? breakdown.autoCompactThreshold : threshold;
+  const tickPercent = contextWindowAutoCompactTick(activeThreshold, activeMaxTokens);
 
   const headerPercentage =
     breakdownPercentage ?? (usedPercentage !== null ? Math.round(usedPercentage) : null);
@@ -370,23 +412,38 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
     usedPercentage !== null
       ? gt`Context: ${{ used: Math.round(usedPercentage) }}% used`
       : gt`Context: ${{ used: usedTokens }} tokens used`;
+  const tooltipLabel =
+    usedPercentage !== null && maxTokensLabel !== null
+      ? gt`Context: ${{ percent: Math.round(usedPercentage) }}% (${{ used: usedTokens }} / ${{ max: maxTokensLabel }})`
+      : triggerLabel;
 
   return (
     <>
       {/* The compact footer has no room for a second readout beside the ring. */}
       {tokensPerSecond !== null && size !== "xs" ? (
-        <span className="shrink-0 font-medium text-muted-foreground text-xs tabular-nums">
+        <span
+          data-context-meter-rate="true"
+          className="shrink-0 font-medium text-muted-foreground text-xs tabular-nums"
+        >
           {gt`${{ rate: tokensPerSecond }} tok/s`}
         </span>
       ) : null}
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger
-          aria-label={triggerLabel}
-          data-context-meter-trigger="true"
-          render={<ComposerControl size={size} className="px-1.5" data-context-meter-tone={tone} />}
+        <SharedTooltipTrigger
+          disabled={open}
+          label={tooltipLabel}
+          render={
+            <PopoverTrigger
+              aria-label={triggerLabel}
+              data-context-meter-trigger="true"
+              render={
+                <ComposerControl size={size} className="px-1.5" data-context-meter-tone={tone} />
+              }
+            />
+          }
         >
           <ContextRing usedPercentage={usedPercentage} tone={tone} />
-        </PopoverTrigger>
+        </SharedTooltipTrigger>
         <PopoverPopup {...composerMenuProps} side="top" align="end" sideOffset={6} width="lg">
           <div className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3">
@@ -430,16 +487,49 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
               </div>
 
               {breakdown !== null ? (
-                <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full bg-muted-foreground/20">
-                  {categoryRows.map((category) => (
+                <div className="relative mt-2 h-1.5 rounded-full bg-muted-foreground/20">
+                  <div className="flex h-full w-full overflow-hidden rounded-full">
+                    {usedRows.length > 0 && usedBarPercent > 0 ? (
+                      <div
+                        className="flex h-full shrink-0 gap-px overflow-hidden"
+                        style={{ width: `max(${usedBarPercent}%, 3px)` }}
+                      >
+                        {usedRows.map((category) => (
+                          <span
+                            key={category.id}
+                            className={cn(
+                              "h-full min-w-[2px] basis-0",
+                              categorySwatchClass(category.id),
+                            )}
+                            style={{ flexGrow: category.tokens }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="min-w-0 flex-1" />
+                    {bufferRows.length > 0 && bufferBarPercent > 0 ? (
+                      <div
+                        className="flex h-full shrink-0 gap-px overflow-hidden"
+                        style={{ width: `${bufferBarPercent}%` }}
+                      >
+                        {bufferRows.map((category) => (
+                          <span
+                            key={category.id}
+                            className={cn("h-full basis-0", categorySwatchClass(category.id))}
+                            style={{ flexGrow: category.tokens }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  {tickPercent !== null ? (
                     <span
-                      key={category.id}
-                      className={cn("h-full", categorySwatchClass(category.id))}
-                      style={{
-                        width: `${Math.min(100, (category.tokens / Math.max(1, breakdown.maxTokens)) * 100)}%`,
-                      }}
+                      aria-hidden="true"
+                      data-context-meter-tick="true"
+                      className="pointer-events-none absolute -top-0.5 h-2.5 w-px -translate-x-1/2 bg-foreground/75"
+                      style={{ left: `clamp(1px, ${tickPercent}%, calc(100% - 1px))` }}
                     />
-                  ))}
+                  ) : null}
                 </div>
               ) : maxTokens !== null ? (
                 <div className="relative mt-2 h-1.5 rounded-full bg-muted-foreground/20">
@@ -449,19 +539,48 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
                       style={{ width: `max(${Math.min(100, usedPercentage)}%, 3px)` }}
                     />
                   ) : null}
+                  {tickPercent !== null ? (
+                    <span
+                      aria-hidden="true"
+                      data-context-meter-tick="true"
+                      className="pointer-events-none absolute -top-0.5 h-2.5 w-px -translate-x-1/2 bg-foreground/75"
+                      style={{ left: `clamp(1px, ${tickPercent}%, calc(100% - 1px))` }}
+                    />
+                  ) : null}
                 </div>
               ) : null}
 
               {breakdown !== null ? (
-                <ul className="mt-3 grid gap-2">
-                  {categoryRows.map((category) => (
-                    <CategoryRow
-                      key={category.id}
-                      category={category}
-                      value={formatContextWindowTokens(category.tokens, formattingLocale)}
-                    />
-                  ))}
-                </ul>
+                <>
+                  {usedRows.length > 0 ? (
+                    <ul className="mt-3 grid gap-2">
+                      {usedRows.map((category) => (
+                        <CategoryRow
+                          key={category.id}
+                          category={category}
+                          value={formatContextWindowTokens(category.tokens, formattingLocale)}
+                        />
+                      ))}
+                    </ul>
+                  ) : null}
+                  {bufferRows.length > 0 ? (
+                    <ul
+                      className={cn(
+                        "grid gap-2",
+                        usedRows.length > 0 ? "mt-2 border-t border-border/50 pt-2" : "mt-3",
+                      )}
+                    >
+                      {bufferRows.map((category) => (
+                        <CategoryRow
+                          key={category.id}
+                          category={category}
+                          value={formatContextWindowTokens(category.tokens, formattingLocale)}
+                          badge="reserved"
+                        />
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
               ) : (
                 <ul className="mt-3 grid gap-2">{fallbackRows}</ul>
               )}
@@ -469,7 +588,9 @@ export const ComposerContextMeter = memo(function ComposerContextMeter({
 
             {breakdown === null ? (
               <span className="-mt-1 text-muted-foreground text-xs">
-                {gt`No per-category breakdown for this session.`}
+                {breakdownPending
+                  ? gt`Loading breakdown…`
+                  : gt`No per-category breakdown for this session.`}
               </span>
             ) : null}
 

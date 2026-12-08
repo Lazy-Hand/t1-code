@@ -7,6 +7,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   ProjectId,
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
@@ -16,6 +17,15 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import {
+  DEFAULT_HANDOFF_TOKEN_CAP,
+  handoffBudget,
+} from "@t3tools/provider-core/server/handoffBudget";
+import {
+  botContextRecord,
+  formatComposerContextReference,
+  projectComposerContextForProvider,
+} from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -25,10 +35,11 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as BotContextService from "../bots/BotContextService.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 
@@ -128,6 +139,7 @@ function makeProjection(input: {
 
 function layerProjectionStore(
   getProviderControlContext: ProjectionStore.ProjectionStoreV2["Service"]["getProviderControlContext"],
+  overrides?: Partial<ProjectionStore.ProjectionStoreV2["Service"]>,
 ) {
   return Layer.succeed(
     ProjectionStore.ProjectionStoreV2,
@@ -148,6 +160,9 @@ function layerProjectionStore(
       hasProviderThread: () => Effect.die("unused hasProviderThread"),
       getForkSourceRunIds: () => Effect.die("unused getForkSourceRunIds"),
       getThreadTitles: () => Effect.die("unused getThreadTitles"),
+      getProviderThread: () => Effect.die("unused getProviderThread"),
+      getProviderThreadContextUsage: () => Effect.die("unused getProviderThreadContextUsage"),
+      upsertProviderThreadContextUsage: () => Effect.die("unused upsertProviderThreadContextUsage"),
       getThreadLinkMetadata: () => Effect.die("unused getThreadLinkMetadata"),
       findGuestShareThreadId: () => Effect.die("unused findGuestShareThreadId"),
       getThread: () => Effect.die("unused getThread"),
@@ -176,6 +191,7 @@ function layerProjectionStore(
       hasPendingDelegatedCompletion: () => Effect.die("unused hasPendingDelegatedCompletion"),
       getSubagentCount: () => Effect.die("unused subagent count"),
       getRunCount: () => Effect.die("unused run count"),
+      getThreadCompactionCount: () => Effect.die("unused compaction count"),
       listAppOwnedChildThreadIds: () => Effect.die("unused listAppOwnedChildThreadIds"),
       findAppOwnedTaskThreadId: () => Effect.die("unused findAppOwnedTaskThreadId"),
       listLiveNestedThreads: () => Effect.die("unused listLiveNestedThreads"),
@@ -204,6 +220,7 @@ function layerProjectionStore(
       getThreadSnapshot: () => Effect.die("unused getThreadSnapshot"),
       getThreadSnapshotWindow: () => Effect.die("unused getThreadSnapshotWindow"),
       getPullRequestSnapshot: () => Effect.die("unused getPullRequestSnapshot"),
+      ...overrides,
     }),
   );
 }
@@ -477,4 +494,192 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       },
     ]);
   }),
+);
+
+it.effect(
+  "steer forwards mentioned bot context, inlineContextLength, budget, and commits only on success",
+  () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:steer-bot");
+      const sessionId = ProviderSessionId.make("provider-session:steer-bot");
+      const providerTurnId = ProviderTurnId.make("provider-turn:steer-bot");
+      const attemptId = RunAttemptId.make("run-attempt:steer-bot");
+      const botProjectId = ProjectId.make("bot:steer-reviewer");
+      const nativeId = "native-steer-bot";
+      const providerThread = {
+        id: ProviderThreadId.make("provider-thread:steer-bot"),
+        driver,
+        providerInstanceId,
+        providerSessionId: sessionId,
+        appThreadId: threadId,
+        ownerNodeId: null,
+        nativeThreadRef: { driver, nativeId, strength: "strong" },
+        nativeConversationHeadRef: null,
+        status: "active",
+        firstRunOrdinal: 1,
+        lastRunOrdinal: 1,
+        handoffIds: [],
+        forkedFrom: null,
+        createdAt: now,
+        updatedAt: now,
+        contextUsage: { usedTokens: 120_000, maxTokens: 128_000 },
+      } as unknown as OrchestrationV2ProviderThread;
+      const projection = makeProjection({
+        now,
+        threadId,
+        providerThread,
+        providerTurnId,
+        attemptId,
+      });
+      const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
+      const prepareCalls: Array<{
+        readonly threadId: ThreadId;
+        readonly providerThreadId: string;
+        readonly nativeThreadId: string | null;
+        readonly compactionCount: number;
+        readonly projectIds: ReadonlyArray<ProjectId>;
+        readonly excludeProjectId?: ProjectId | null;
+        readonly maxContextBytes?: number;
+      }> = [];
+      const committed: Array<string | null | undefined> = [];
+      let declineNextSteer = false;
+      const runtime = {
+        instanceId: providerInstanceId,
+        driver,
+        providerSessionId: sessionId,
+        steerTurn: (input: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+          declineNextSteer
+            ? Effect.fail(
+                new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                  driver,
+                  providerThreadId: providerThread.id,
+                  providerTurnId,
+                }),
+              )
+            : Effect.sync(() => void steered.push(input)),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      const mentionRecord = botContextRecord(
+        { environmentId: EnvironmentId.make("env-local"), projectId: botProjectId },
+        "Reviewer",
+      );
+      const mentionText = `${formatComposerContextReference({
+        kind: "bot",
+        contextId: mentionRecord.contextId,
+        label: mentionRecord.label,
+      })} check this`;
+      const expectedProjectedText = projectComposerContextForProvider({
+        text: mentionText,
+        records: [mentionRecord],
+      });
+      const expectedMaxBytes = handoffBudget({
+        tokenCap: DEFAULT_HANDOFF_TOKEN_CAP,
+        userText: expectedProjectedText,
+        attachments: [],
+        providerThread,
+        nativeContextEstimate: 0,
+      });
+
+      const layerControl = ProviderTurnControlService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerProjectionStore(
+              () =>
+                Effect.succeed({
+                  providerThread,
+                  providerTurn: projection.providerTurns[0],
+                  attempt: projection.attempts[0],
+                  message: {
+                    id: MessageId.make("message:steer-bot"),
+                    text: mentionText,
+                    attachments: [],
+                    createdBy: "user",
+                    creationSource: "web",
+                    context: {
+                      version: 1,
+                      records: [mentionRecord],
+                    },
+                  } as unknown as NonNullable<
+                    ProjectionStore.ProjectionProviderControlContext["message"]
+                  >,
+                  run: {
+                    id: RunId.make("run:steer-bot"),
+                    status: "running",
+                    activeAttemptId: attemptId,
+                  } as OrchestrationV2Run,
+                }),
+              {
+                getThreadRecords: () => Effect.succeed({ thread: projection.thread } as never),
+                getThreadCompactionCount: () => Effect.succeed(3),
+              },
+            ),
+            layerSessions(sessionId, runtime),
+            Layer.mock(EventSink.EventSinkV2)({}),
+            Layer.mock(McpAppModelContext.McpAppModelContext)({
+              forThread: () => Effect.succeed([]),
+            }),
+            Layer.mock(BotContextService.BotContextService)({
+              botsRoot: "/tmp/bots",
+              prepareTurnContext: () => Effect.succeed(BotContextService.NO_BOT_DELIVERY),
+              prepareMentionedBotsContext: (call) => {
+                prepareCalls.push(call);
+                return Effect.succeed({
+                  context: "<mentioned_bot>Reviewer context</mentioned_bot>",
+                  commit: (id) =>
+                    Effect.sync(() => {
+                      committed.push(id);
+                    }),
+                  rollback: () => Effect.void,
+                });
+              },
+              loadDelegatedBotContext: () => Effect.succeedNone,
+              invalidateProject: () => Effect.void,
+              invalidateThreadSession: () => Effect.void,
+            }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+        yield* control.steer({
+          threadId,
+          providerSessionId: sessionId,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          messageId: MessageId.make("message:steer-bot"),
+        });
+
+        assert.equal(steered.length, 1);
+        assert.equal(prepareCalls.length, 1);
+        assert.deepEqual(prepareCalls[0], {
+          threadId,
+          providerThreadId: providerThread.id,
+          nativeThreadId: nativeId,
+          compactionCount: 3,
+          projectIds: [botProjectId],
+          excludeProjectId: projection.thread.projectId,
+          maxContextBytes: expectedMaxBytes,
+        });
+        assert.deepEqual(committed, [nativeId]);
+        const sent = steered[0]!;
+        assert.include(sent.message.text, "<mentioned_bot>Reviewer context</mentioned_bot>");
+        assert.isDefined(sent.inlineContextLength);
+        assert.equal(sent.message.text.slice(sent.inlineContextLength), expectedProjectedText);
+
+        // Declined steer must not commit the delivery.
+        declineNextSteer = true;
+        const declined = yield* Effect.exit(
+          control.steer({
+            threadId,
+            providerSessionId: sessionId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            messageId: MessageId.make("message:steer-bot"),
+          }),
+        );
+        assert.isTrue(Exit.isFailure(declined));
+        assert.deepEqual(committed, [nativeId]);
+      }).pipe(Effect.provide(layerControl));
+    }),
 );

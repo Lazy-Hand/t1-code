@@ -5,8 +5,8 @@ export type OutputTokenSample = {
   readonly at: number;
 };
 
-// A message gap this long means the samples no longer describe one generation.
-const STALE_MS = 5 * 60_000;
+// A gap this long means the samples no longer describe one continuous generation burst.
+const STALE_MS = 30_000;
 const MIN_SPAN_MS = 100;
 const NO_SAMPLES: ReadonlyArray<OutputTokenSample> = [];
 
@@ -33,13 +33,50 @@ export function outputTokensPerSecond(samples: ReadonlyArray<OutputTokenSample>)
   return Math.round((tokens / span) * 1000);
 }
 
-type SampleState = {
+export type ScopedOutputTokenState = {
+  readonly scopeKey: string | null;
   readonly at: number | null;
   readonly tokens: number | null;
   readonly samples: ReadonlyArray<OutputTokenSample>;
 };
 
-const INITIAL_STATE: SampleState = { at: null, tokens: null, samples: NO_SAMPLES };
+export const INITIAL_OUTPUT_TOKEN_STATE: ScopedOutputTokenState = {
+  scopeKey: null,
+  at: null,
+  tokens: null,
+  samples: NO_SAMPLES,
+};
+
+export function advanceOutputTokenState(
+  state: ScopedOutputTokenState,
+  input: {
+    readonly scopeKey: string | null;
+    readonly at: number | null;
+    readonly tokens: number | null;
+  },
+): ScopedOutputTokenState {
+  if (state.scopeKey === input.scopeKey && state.at === input.at && state.tokens === input.tokens) {
+    return state;
+  }
+  if (input.at === null || input.tokens === null) {
+    return {
+      scopeKey: input.scopeKey,
+      at: input.at,
+      tokens: input.tokens,
+      samples: NO_SAMPLES,
+    };
+  }
+  const sample = { tokens: input.tokens, at: input.at };
+  // Never mix or hold samples across threads or provider turns.
+  const samples =
+    state.scopeKey !== input.scopeKey ? [sample] : appendOutputTokenSample(state.samples, sample);
+  return {
+    scopeKey: input.scopeKey,
+    at: input.at,
+    tokens: input.tokens,
+    samples,
+  };
+}
 
 /**
  * Output tokens per second of the message the provider last reported. Usage arrives per message
@@ -51,22 +88,19 @@ export function useOutputTokensPerSecond(
     readonly outputTokens?: number | null | undefined;
     readonly updatedAt: string;
   } | null,
+  scopeKey: string | null = null,
 ): number | null {
   const parsedAt = usage === null ? Number.NaN : Date.parse(usage.updatedAt);
   const at = Number.isFinite(parsedAt) ? parsedAt : null;
   const tokens = usage?.outputTokens ?? null;
-  const [state, setState] = useState(INITIAL_STATE);
+  const [state, setState] = useState(INITIAL_OUTPUT_TOKEN_STATE);
 
   // Each provider report is a new sample; adjusting during render keeps the samples in step with
   // props without an effect that would render the previous pair first.
-  if (state.at !== at || state.tokens !== tokens) {
-    const samples =
-      at === null || tokens === null
-        ? NO_SAMPLES
-        : appendOutputTokenSample(state.samples, { tokens, at });
-    setState({ at, tokens, samples });
+  const nextState = advanceOutputTokenState(state, { scopeKey, at, tokens });
+  if (nextState !== state) {
+    setState(nextState);
   }
-  const samples = state.at === at && state.tokens === tokens ? state.samples : NO_SAMPLES;
 
-  return outputTokensPerSecond(samples);
+  return outputTokensPerSecond(nextState.samples);
 }

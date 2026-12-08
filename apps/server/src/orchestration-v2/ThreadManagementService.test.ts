@@ -13,6 +13,7 @@ import {
   ProviderDriverKind,
   ProviderSessionId,
   type OrchestrationV2StoredEvent,
+  type OrchestrationV2ThreadContextUsage,
   type OrchestrationV2ThreadProjection,
   ProjectId,
   ProviderInstanceId,
@@ -1360,4 +1361,103 @@ it.effect("Force stop refuses once a newer run has started, before killing anyth
     expect(error.reason).toBe("superseded");
     expect(killed).toBe(false);
   }),
+);
+
+it.effect(
+  "getThreadContextUsage scopes to activeProviderThreadId and persists snapshots for stopped sessions",
+  () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread:thread-management:context-usage");
+      const retiredClaudeThreadId = ProviderThreadId.make("pthread:retired-claude");
+      const activeClaudeThreadId = ProviderThreadId.make("pthread:active-claude");
+      const switchedCodexThreadId = ProviderThreadId.make("pthread:active-codex");
+      const retiredSessionId = ProviderSessionId.make("psess:retired-claude");
+      const activeClaudeSessionId = ProviderSessionId.make("psess:active-claude");
+      const switchedCodexSessionId = ProviderSessionId.make("psess:active-codex");
+
+      const breakdown: OrchestrationV2ThreadContextUsage = {
+        model: "claude-sonnet-4-6",
+        usedTokens: 42_000,
+        maxTokens: 200_000,
+        percentage: 21,
+        autoCompactThreshold: 170_000,
+        autoCompactEnabled: true,
+        categories: [{ id: "system_prompt", tokens: 3_200, kind: "used" }],
+      };
+
+      let activeProviderThreadId = switchedCodexThreadId;
+      let activeSessionLive = true;
+      const persisted = new Map<ProviderThreadId, OrchestrationV2ThreadContextUsage>();
+
+      const layerTest = ThreadManagementService.layer.pipe(
+        Layer.provide(
+          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            get: (sessionId) => {
+              if (sessionId === retiredSessionId) {
+                return Effect.succeedSome({
+                  getContextUsage: () => Effect.succeed(breakdown),
+                } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime);
+              }
+              if (sessionId === activeClaudeSessionId && activeSessionLive) {
+                return Effect.succeedSome({
+                  getContextUsage: () => Effect.succeed(breakdown),
+                } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime);
+              }
+              if (sessionId === switchedCodexSessionId) {
+                return Effect.succeedSome(
+                  {} as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+                );
+              }
+              return Effect.succeedNone;
+            },
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(Orchestrator.OrchestratorV2)({
+            getThreadRecords: () =>
+              Effect.succeed({
+                thread: { id: threadId, activeProviderThreadId },
+                providerThreads: [
+                  {
+                    id: retiredClaudeThreadId,
+                    providerSessionId: retiredSessionId,
+                  } as unknown as OrchestrationV2ProviderThread,
+                  {
+                    id: activeClaudeThreadId,
+                    providerSessionId: activeClaudeSessionId,
+                  } as unknown as OrchestrationV2ProviderThread,
+                  {
+                    id: switchedCodexThreadId,
+                    providerSessionId: switchedCodexSessionId,
+                  } as unknown as OrchestrationV2ProviderThread,
+                ],
+              } as unknown as OrchestrationV2ThreadProjection),
+            upsertProviderThreadContextUsage: (providerThreadId, usage) =>
+              Effect.sync(() => {
+                persisted.set(providerThreadId, usage);
+              }),
+            getProviderThreadContextUsage: (providerThreadId) =>
+              Effect.sync(() => persisted.get(providerThreadId) ?? null),
+          }),
+        ),
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(layerReceiptsTest),
+      );
+
+      yield* Effect.gen(function* () {
+        const service = yield* ThreadManagementService.ThreadManagementService;
+
+        // When switched to Codex, must not fall back to the older live Claude session.
+        expect(yield* service.getThreadContextUsage({ threadId })).toBeNull();
+
+        // When active on Claude with a live session, returns live usage and persists it.
+        activeProviderThreadId = activeClaudeThreadId;
+        expect(yield* service.getThreadContextUsage({ threadId })).toEqual(breakdown);
+        expect(persisted.get(activeClaudeThreadId)).toEqual(breakdown);
+
+        // Once the Claude session stops, returns the persisted snapshot instead of null.
+        activeSessionLive = false;
+        expect(yield* service.getThreadContextUsage({ threadId })).toEqual(breakdown);
+      }).pipe(Effect.provide(layerTest));
+    }),
 );

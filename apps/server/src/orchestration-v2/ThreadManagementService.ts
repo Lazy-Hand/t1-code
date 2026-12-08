@@ -746,22 +746,36 @@ const make = Effect.gen(function* () {
       Effect.andThen(orchestrator.getThreadSnapshot(threadId)),
     );
 
-  // Provider threads are listed oldest first, so the newest one owns the live session.
+  // Query only the active provider thread so a provider switch never falls back to a retired
+  // session's breakdown, and fall back to the last persisted snapshot once the session stops.
   const getThreadContextUsage: ThreadManagementServiceShape["getThreadContextUsage"] = Effect.fn(
     "ThreadManagementService.getThreadContextUsage",
   )(function* (input) {
     const records = yield* orchestrator.getThreadRecords(input.threadId, ["providerThreads"]);
-    for (const providerThread of [...records.providerThreads].reverse()) {
-      const providerSessionId = providerThread.providerSessionId;
-      if (providerSessionId === null) continue;
+    const activeProviderThreadId = records.thread.activeProviderThreadId;
+    if (activeProviderThreadId === null) return null;
+    const providerThread = records.providerThreads.find(
+      (candidate) => candidate.id === activeProviderThreadId,
+    );
+    if (providerThread === undefined) return null;
+    if (providerThread.providerSessionId !== null) {
       const answered = yield* Effect.gen(function* () {
-        const runtime = Option.getOrUndefined(yield* sessions.get(providerSessionId));
+        const runtime = Option.getOrUndefined(
+          yield* sessions.get(providerThread.providerSessionId!),
+        );
         if (runtime?.getContextUsage === undefined) return null;
         return yield* runtime.getContextUsage({ providerThread });
       }).pipe(Effect.option);
-      if (Option.isSome(answered) && answered.value !== null) return answered.value;
+      if (Option.isSome(answered) && answered.value !== null) {
+        yield* orchestrator
+          .upsertProviderThreadContextUsage(providerThread.id, answered.value)
+          .pipe(Effect.ignoreCause);
+        return answered.value;
+      }
     }
-    return null;
+    return yield* orchestrator
+      .getProviderThreadContextUsage(providerThread.id)
+      .pipe(Effect.orElseSucceed(() => null));
   });
   // Full-thread exports can otherwise hold every SQLite reader and stall ordinary thread opens.
   const transcriptExportPermits = yield* Semaphore.make(2);

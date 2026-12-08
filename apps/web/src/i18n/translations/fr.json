@@ -9778,10 +9778,12 @@
   "af52121a8d2b19d9": "Ne compacte pas automatiquement",
   "a082cfba804653ff": ["Contexte : ", ["used"], " % utilisé"],
   "39baa54ba2d58d5a": ["Contexte : ", ["used"], " tokens utilisés"],
+  "b07c7fe7b2ef021a": ["Contexte : ", ["percent"], " % (", ["used"], " / ", ["max"], ")"],
   "4e93398187ffe236": [["rate"], " tok/s"],
   "f70dcd91536eb023": "Fenêtre de contexte",
   "e284d76bb8a2f715": [["used"], " tokens sur ", ["max"]],
   "06ccbd71b0b70931": [["left"], " restants"],
+  "7606f5c42a247b44": "Chargement de la répartition…",
   "82ff96c2f957fcc0": "Aucune répartition par catégorie pour cette session.",
   "af8cf253663d2106": "Invite système",
   "38e3fa341c74d3b5": "Définitions d'outils",
@@ -9792,16 +9794,41 @@
   "44ab9ae13e7e2157": "Résultats d'outils",
   "33a5e8d885d2f481": "Tampon d'auto-compaction",
   "1e362a8a5cad5a9d": "Réserve de compaction",
-  "43bad790af5c676e": "Outils différés",
   "0e41d5b23fff4d46": "Instructions",
-  "499f20637b114057": [["count"], " outils"],
-  "33471014fceaa12e": [["count"], " outils MCP"],
-  "77160d499a814870": [["count"], " fichiers"],
-  "6d6b72a4d8c3eac4": [["count"], " agents"],
-  "4fbefb1c7c9b4642": [["count"], " compétences"],
+  "fdc1d111c1e2d0b6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " outil"],
+        "other": [["count"], " outils"]
+      }
+    ]
+  ],
+  "7296480cb9ca1fb1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " outil MCP"],
+        "other": [["count"], " outils MCP"]
+      }
+    ]
+  ],
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " compétence"],
+        "other": [["count"], " compétences"]
+      }
+    ]
+  ],
   "e95f390309d81bf8": "Messages et résumé",
   "5f0d40b5e03b327c": "Sortie d'outils",
   "b67dfd6af7548dc9": "Épinglé",
+  "a1b8d5b2b09e1c48": "Réservé",
   "4d6e99a8f2d89906": "Ouvrir les paramètres des fournisseurs",
   "4a2910e1cc245da8": "Aucun fournisseur disponible",
   "bfe31dadc9126bc6": "L’API Presse-papiers n’est pas disponible pour copier l’ID du fil de feedback Codex.",

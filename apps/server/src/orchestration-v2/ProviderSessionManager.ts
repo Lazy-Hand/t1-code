@@ -3460,6 +3460,27 @@ export const layerWithOptions = (
               lastSessionStatus = event.providerSession.status;
               if (lastSessionStatus === "stopped") stoppedByProvider = true;
             }
+            const captureContextUsageSnapshot =
+              event.type === "turn.terminal" &&
+              event.threadDisposition === "reusable" &&
+              entry.runtime.getContextUsage !== undefined &&
+              !shutdownSignal.received
+                ? Effect.gen(function* () {
+                    const providerThread = yield* projectionStore.getProviderThread(
+                      event.providerThreadId,
+                    );
+                    if (providerThread === null) return;
+                    const usage = yield* entry.runtime.getContextUsage!({ providerThread }).pipe(
+                      Effect.timeoutOption(Duration.seconds(5)),
+                    );
+                    if (Option.isSome(usage) && usage.value !== null) {
+                      yield* projectionStore.upsertProviderThreadContextUsage(
+                        providerThread.id,
+                        usage.value,
+                      );
+                    }
+                  }).pipe(Effect.ignoreCause, Effect.forkIn(layerScope), Effect.asVoid)
+                : Effect.void;
             return observeActivity(
               entry.runtime.providerSessionId,
               event.type === "turn.terminal"
@@ -3540,6 +3561,7 @@ export const layerWithOptions = (
                   yield* releaseLiveOutput;
                 }),
               ),
+              Effect.andThen(captureContextUsageSnapshot),
             );
           }),
           Effect.exit,

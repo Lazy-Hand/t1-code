@@ -9756,10 +9756,12 @@
   "af52121a8d2b19d9": "Não compacta automaticamente",
   "a082cfba804653ff": ["Contexto: ", ["used"], "% usado"],
   "39baa54ba2d58d5a": ["Contexto: ", ["used"], " tokens usados"],
+  "b07c7fe7b2ef021a": ["Contexto: ", ["percent"], "% (", ["used"], " / ", ["max"], ")"],
   "4e93398187ffe236": [["rate"], " tok/s"],
   "f70dcd91536eb023": "Janela de contexto",
   "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],
   "06ccbd71b0b70931": [["left"], " restantes"],
+  "7606f5c42a247b44": "Carregando o detalhamento…",
   "82ff96c2f957fcc0": "Esta sessão não tem detalhamento por categoria.",
   "af8cf253663d2106": "Prompt do sistema",
   "38e3fa341c74d3b5": "Definições de ferramentas",
@@ -9770,16 +9772,41 @@
   "44ab9ae13e7e2157": "Resultados de ferramentas",
   "33a5e8d885d2f481": "Buffer de autocompactação",
   "1e362a8a5cad5a9d": "Reserva de compactação",
-  "43bad790af5c676e": "Ferramentas adiadas",
   "0e41d5b23fff4d46": "Instruções",
-  "499f20637b114057": [["count"], " ferramentas"],
-  "33471014fceaa12e": [["count"], " ferramentas MCP"],
-  "77160d499a814870": [["count"], " arquivos"],
-  "6d6b72a4d8c3eac4": [["count"], " agentes"],
-  "4fbefb1c7c9b4642": [["count"], " habilidades"],
+  "fdc1d111c1e2d0b6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ferramenta"],
+        "other": [["count"], " ferramentas"]
+      }
+    ]
+  ],
+  "7296480cb9ca1fb1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ferramenta MCP"],
+        "other": [["count"], " ferramentas MCP"]
+      }
+    ]
+  ],
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " habilidade"],
+        "other": [["count"], " habilidades"]
+      }
+    ]
+  ],
   "e95f390309d81bf8": "Mensagens e resumo",
   "5f0d40b5e03b327c": "Saída de ferramentas",
   "b67dfd6af7548dc9": "Fixado",
+  "a1b8d5b2b09e1c48": "Reservado",
   "4d6e99a8f2d89906": "Abrir configurações do provedor",
   "4a2910e1cc245da8": "Nenhum provedor disponível",
   "bfe31dadc9126bc6": "A API da área de transferência não está disponível ao copiar o ID da thread de feedback do Codex.",
