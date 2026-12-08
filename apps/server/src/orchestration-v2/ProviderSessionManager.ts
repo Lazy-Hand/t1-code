@@ -3138,6 +3138,13 @@ export const layerWithOptions = (
                     ),
                   ),
               }),
+          ...(runtime.getContextUsage === undefined
+            ? {}
+            : {
+                getContextUsage: (
+                  input: Parameters<NonNullable<typeof runtime.getContextUsage>>[0],
+                ) => runtime.getContextUsage!(input),
+              }),
           steerTurn: (input) =>
             observeActivity(providerSessionId, touchActivity(providerSessionId)).pipe(
               Effect.andThen(runtime.steerTurn(input).pipe(turnMetrics("steer"))),

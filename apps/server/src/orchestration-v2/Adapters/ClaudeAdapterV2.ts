@@ -64,6 +64,7 @@ import {
   type SpawnedProcess as ClaudeSpawnedProcess,
   type SDKAssistantMessage,
   type SDKAPIRetryMessage,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKRateLimitInfo,
   type SDKResultMessage,
@@ -125,6 +126,8 @@ import {
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2UserInputQuestion,
   type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadContextUsage,
+  type OrchestrationV2ThreadContextUsageCategory,
   type OrchestrationV2AppThread,
   type OrchestrationV2SubagentWorkflow,
   type OrchestrationV2WorkflowRunHandles,
@@ -295,6 +298,65 @@ function claudePromptCacheTtlMs(
 // Below that, Claude compacts 33,000 tokens short of the window: Claude Code 2.1.305's
 // getContextUsage reports a 150,000 window as a 117,000 threshold, for every catalog model.
 const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
+
+function claudeContextCategoryCount(
+  id: string | undefined,
+  response: SDKControlGetContextUsageResponse,
+): number | undefined {
+  switch (id) {
+    case "system_tools":
+      return response.systemTools?.length;
+    case "mcp_tools":
+      return response.mcpTools.length;
+    case "memory_files":
+      return response.memoryFiles.length;
+    case "custom_agents":
+      return response.agents.length;
+    case "skills":
+      return response.skills?.includedSkills;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The SDK reports messages as one row; splitting tool output out of it gives the popover the
+ * conversation/tool-results distinction the CLI's own /context view shows.
+ */
+function claudeThreadContextUsage(
+  response: SDKControlGetContextUsageResponse,
+): OrchestrationV2ThreadContextUsage {
+  const categories: OrchestrationV2ThreadContextUsageCategory[] = [];
+  for (const category of response.categories) {
+    const toolResultTokens = response.messageBreakdown?.toolResultTokens ?? 0;
+    if (category.id === "messages" && toolResultTokens > 0 && category.tokens >= toolResultTokens) {
+      categories.push({
+        id: "conversation",
+        tokens: category.tokens - toolResultTokens,
+        kind: "used",
+      });
+      categories.push({ id: "tool_results", tokens: toolResultTokens, kind: "used" });
+      continue;
+    }
+    const count = claudeContextCategoryCount(category.id, response);
+    categories.push({
+      id: category.id ?? category.name,
+      ...(category.id === undefined ? {} : { name: category.name }),
+      tokens: category.tokens,
+      kind: category.kind,
+      ...(count === undefined ? {} : { count }),
+    });
+  }
+  return {
+    model: response.model.length > 0 ? response.model : null,
+    usedTokens: response.totalTokens,
+    maxTokens: response.maxTokens,
+    percentage: response.percentage,
+    autoCompactThreshold: response.autoCompactThreshold ?? null,
+    autoCompactEnabled: response.isAutoCompactEnabled,
+    categories,
+  };
+}
 
 // Claude Code's isEnvTruthy.
 function isClaudeEnvTruthy(value: string | undefined): boolean {
@@ -881,6 +943,9 @@ export interface ClaudeAgentSdkQuerySession {
     ReadonlyArray<ClaudeMcpServerStatus>,
     ClaudeAgentSdkQueryRunnerError
   >;
+  readonly contextUsage?: (options?: {
+    readonly detail?: "summary" | "full";
+  }) => Effect.Effect<SDKControlGetContextUsageResponse, ClaudeAgentSdkQueryRunnerError>;
   readonly readMcpResource: (input: {
     readonly server: string;
     readonly uri: string;
@@ -2281,6 +2346,11 @@ export const layerQueryRunner: Layer.Layer<
           try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
         }),
+        contextUsage: (options) =>
+          Effect.tryPromise({
+            try: () => queryRuntime.getContextUsage(options),
+            catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+          }),
         readMcpResource: ({ server, uri }) =>
           Effect.tryPromise({
             try: () => queryRuntime.readMcpResource(server, uri),
@@ -16275,6 +16345,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return phase === undefined ? session : { ...session, startupPhase: phase };
           },
           getModelContextWindow: (selection) => claudeContextWindow(selection) ?? undefined,
+          getContextUsage: (usageInput) =>
+            liveQueryForThread(usageInput.providerThread).pipe(
+              Effect.flatMap((liveQuery) =>
+                liveQuery.query.contextUsage === undefined
+                  ? Effect.succeed(null)
+                  : liveQuery.query
+                      .contextUsage({ detail: "full" })
+                      .pipe(Effect.map(claudeThreadContextUsage)),
+              ),
+              // A stopped session reads the same as a provider with no breakdown.
+              Effect.orElseSucceed(() => null),
+            ),
           events: Stream.fromEffectRepeat(Queue.take(events)),
           backgroundTasksEndWithProcess: true,
           hasPendingBackgroundWork: Effect.gen(function* () {

@@ -19,6 +19,7 @@ import {
   OrchestrationV2ProviderTurn,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
+  OrchestrationV2ThreadContextUsage,
   OrchestrationV2TurnItem,
   ProviderApprovalDecision,
   ProviderInteractionMode,
@@ -805,6 +806,13 @@ export interface ProviderAdapterV2SessionRuntime {
     modelSelection: ModelSelection,
     cwd?: string | null,
   ) => number | undefined;
+  /**
+   * What fills the thread's live context window, where the provider can break it down.
+   * Null means the provider reports no breakdown for this thread.
+   */
+  readonly getContextUsage?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+  }) => Effect.Effect<OrchestrationV2ThreadContextUsage | null, ProviderAdapterV2Error>;
   readonly canReuseContextUsage?: (previous: ModelSelection, next: ModelSelection) => boolean;
   /**
    * False when the native session no longer holds a cancelled turn's request. Set only by

@@ -4501,6 +4501,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
   getThreadTitles: "orchestration.getThreadTitles",
+  getThreadContextUsage: "orchestration.getThreadContextUsage",
   getThreadLinkMetadata: "orchestration.getThreadLinkMetadata",
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
   getOlderSettledThreads: "orchestration.getOlderSettledThreads",
@@ -4711,6 +4712,37 @@ export const OrchestrationV2GetThreadTitlesInput = Schema.Struct({
 
 /** Titles of the requested threads that exist, archived ones included. Deleted and unknown ids are absent. */
 export const OrchestrationV2ThreadTitles = Schema.Record(ThreadId, Schema.String);
+
+/**
+ * One row of a provider's context-window breakdown. `id` is the provider's stable row key;
+ * `name` is its display label for rows this client does not know.
+ */
+export const OrchestrationV2ThreadContextUsageCategory = Schema.Struct({
+  id: Schema.String,
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+  tokens: Schema.Number,
+  kind: Schema.Literals(["used", "free", "buffer", "deferred"]),
+  /** Items behind the row (tools, files, agents), where the provider counts them. */
+  count: Schema.optional(Schema.NullOr(Schema.Number)),
+});
+export type OrchestrationV2ThreadContextUsageCategory =
+  typeof OrchestrationV2ThreadContextUsageCategory.Type;
+
+/** What fills a running session's context window, for the provider surfaces that report it. */
+export const OrchestrationV2ThreadContextUsage = Schema.Struct({
+  model: Schema.NullOr(Schema.String),
+  usedTokens: Schema.Number,
+  maxTokens: Schema.Number,
+  percentage: Schema.Number,
+  autoCompactThreshold: Schema.NullOr(Schema.Number),
+  autoCompactEnabled: Schema.Boolean,
+  categories: Schema.Array(OrchestrationV2ThreadContextUsageCategory),
+});
+export type OrchestrationV2ThreadContextUsage = typeof OrchestrationV2ThreadContextUsage.Type;
+
+export const OrchestrationV2GetThreadContextUsageInput = Schema.Struct({
+  threadId: ThreadId,
+});
 
 export const OrchestrationV2ThreadLinkMetadata = Schema.Struct({
   title: Schema.String,
@@ -5005,6 +5037,14 @@ export class OrchestrationV2GetThreadProjectionError extends Schema.TaggedError<
 
 export class OrchestrationV2GetShellSnapshotError extends Schema.TaggedError<OrchestrationV2GetShellSnapshotError>()(
   "OrchestrationV2GetShellSnapshotError",
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
+export class OrchestrationV2GetThreadContextUsageError extends Schema.TaggedError<OrchestrationV2GetThreadContextUsageError>()(
+  "OrchestrationV2GetThreadContextUsageError",
   {
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -5310,6 +5350,10 @@ export const OrchestrationV2RpcSchemas = {
   getThreadTitles: {
     input: OrchestrationV2GetThreadTitlesInput,
     output: OrchestrationV2ThreadTitles,
+  },
+  getThreadContextUsage: {
+    input: OrchestrationV2GetThreadContextUsageInput,
+    output: Schema.NullOr(OrchestrationV2ThreadContextUsage),
   },
   getThreadLinkMetadata: {
     input: OrchestrationV2GetThreadTitlesInput,

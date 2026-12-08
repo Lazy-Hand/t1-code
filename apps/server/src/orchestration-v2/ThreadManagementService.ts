@@ -31,6 +31,7 @@ import {
   type OrchestrationV2LinkedSender,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShellSnapshot,
+  type OrchestrationV2ThreadContextUsage,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadTranscript,
   type OrchestrationV2TurnItem,
@@ -488,6 +489,13 @@ export interface ThreadManagementServiceShape {
   readonly findAppOwnedTaskThreadId: Orchestrator.OrchestratorV2["Service"]["findAppOwnedTaskThreadId"];
   readonly getThreadLinkMetadata: Orchestrator.OrchestratorV2["Service"]["getThreadLinkMetadata"];
   readonly getThreadTitles: Orchestrator.OrchestratorV2["Service"]["getThreadTitles"];
+  /**
+   * What fills the thread's live context window, where the provider reports a breakdown.
+   * Null when no running session can answer for the thread.
+   */
+  readonly getThreadContextUsage: (input: {
+    readonly threadId: ThreadId;
+  }) => Effect.Effect<OrchestrationV2ThreadContextUsage | null, Orchestrator.OrchestratorV2Error>;
   /** Omit `projectId` to list every project's threads. Side chats are never listed. */
   readonly listProjectThreads: (input: {
     readonly projectId?: ProjectId | undefined;
@@ -737,6 +745,24 @@ const make = Effect.gen(function* () {
     ensureProjectionTranscript(threadId).pipe(
       Effect.andThen(orchestrator.getThreadSnapshot(threadId)),
     );
+
+  // Provider threads are listed oldest first, so the newest one owns the live session.
+  const getThreadContextUsage: ThreadManagementServiceShape["getThreadContextUsage"] = Effect.fn(
+    "ThreadManagementService.getThreadContextUsage",
+  )(function* (input) {
+    const records = yield* orchestrator.getThreadRecords(input.threadId, ["providerThreads"]);
+    for (const providerThread of [...records.providerThreads].reverse()) {
+      const providerSessionId = providerThread.providerSessionId;
+      if (providerSessionId === null) continue;
+      const answered = yield* Effect.gen(function* () {
+        const runtime = Option.getOrUndefined(yield* sessions.get(providerSessionId));
+        if (runtime?.getContextUsage === undefined) return null;
+        return yield* runtime.getContextUsage({ providerThread });
+      }).pipe(Effect.option);
+      if (Option.isSome(answered) && answered.value !== null) return answered.value;
+    }
+    return null;
+  });
   // Full-thread exports can otherwise hold every SQLite reader and stall ordinary thread opens.
   const transcriptExportPermits = yield* Semaphore.make(2);
   const getThreadTranscript = Effect.fn("orchestrationV2.threadManagement.getThreadTranscript")(
@@ -2107,6 +2133,7 @@ const make = Effect.gen(function* () {
       },
     ),
     getThreadTitles: orchestrator.getThreadTitles,
+    getThreadContextUsage,
     getThreadLinkMetadata: orchestrator.getThreadLinkMetadata,
     listProjectThreads,
     sendToThread,
