@@ -8,7 +8,7 @@ import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
+import { BrainIcon, CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -752,7 +752,98 @@ function PermissionsMenu(props: {
   );
 }
 
-/** The model picker's footer: speed stays one click away, permissions sit one menu deeper. */
+function ComposerEffortBar(props: { traits: TraitsSelectionInput }) {
+  const gt = useGT();
+  const traits = useTraitsSelection(props.traits);
+  const { effort } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
+  if (traits.modelIsUnavailable || !effort) return null;
+
+  const choices =
+    effort.kind === "boolean"
+      ? [
+          { id: "false", label: gt({ context: "option state" })`Off` },
+          { id: "true", label: gt({ context: "option state" })`On` },
+        ]
+      : selectableProviderOptionChoices(effort.descriptor);
+  if (choices.length === 0) return null;
+
+  const locked =
+    effort.kind === "select" &&
+    effort.descriptor.id === traits.primarySelectDescriptor?.id &&
+    traits.ultrathinkInBodyText;
+  const currentId =
+    effort.kind === "boolean"
+      ? String(effort.descriptor.currentValue === true)
+      : traits.selectValue(effort.descriptor);
+  const selectedIndex = Math.max(
+    0,
+    choices.findIndex((option) => option.id === currentId),
+  );
+  const selectedOption = choices[selectedIndex] ?? choices[0]!;
+  const fillPercent = Math.round(((selectedIndex + 1) / choices.length) * 100);
+
+  return (
+    <div data-model-picker-effort className="flex min-w-44 flex-1 items-center gap-2">
+      <BrainIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <div
+        role="radiogroup"
+        aria-label={effort.descriptor.label}
+        className="relative flex h-7 flex-1 items-center overflow-hidden rounded-full border border-border/70 bg-muted/40 select-none"
+      >
+        <div
+          aria-hidden="true"
+          className="effort-stream-fill pointer-events-none absolute inset-y-0 left-0 rounded-full transition-[width] duration-200 ease-out"
+          style={{ width: `${fillPercent}%` }}
+        />
+        {choices.map((option, index) => {
+          const selected = option.id === currentId;
+          return (
+            <SharedTooltipTrigger
+              key={option.id}
+              label={option.label}
+              render={
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={option.label}
+                  data-effort-row
+                  data-effort-level={option.label}
+                  disabled={locked}
+                  className="relative z-10 flex h-full flex-1 cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-not-allowed"
+                  onClick={() => {
+                    if (effort.kind === "boolean") {
+                      traits.changeBoolean(effort.descriptor.id, option.id === "true");
+                    } else {
+                      traits.changeSelect(effort.descriptor, option.id);
+                    }
+                  }}
+                />
+              }
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1 rounded-full transition-colors",
+                  index <= selectedIndex ? "bg-background/80" : "bg-foreground/25",
+                )}
+              />
+            </SharedTooltipTrigger>
+          );
+        })}
+        <div
+          aria-hidden="true"
+          className="effort-stream-pill pointer-events-none absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
+        >
+          <span className="size-2.5 rounded-full border-2 border-current opacity-85" />
+          <span>{selectedOption.label}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The model picker's footer: effort and speed stay one click away, permissions sit one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
   runtimeMode: RuntimeMode;
@@ -760,7 +851,8 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
+    <div className="flex flex-wrap items-center gap-2 border-t border-border/60 bg-muted/20 px-3 py-2">
+      {props.traits ? <ComposerEffortBar traits={props.traits} /> : null}
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
       <PermissionsMenu

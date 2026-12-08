@@ -6,11 +6,23 @@ import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+function formatRowModelName(model: {
+  slug: string;
+  name: string;
+  subProvider?: string | undefined;
+}): string {
+  const baseName = getDisplayModelName(model);
+  const sub = model.subProvider?.trim();
+  if (!sub) return baseName;
+  const escaped = sub.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stripped = baseName.replace(new RegExp(`\\s*[·•/-]\\s*${escaped}$`, "iu"), "").trim();
+  return stripped || baseName;
+}
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
@@ -41,11 +53,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
     name: props.name,
     subProvider: props.subProvider,
   };
+  const displayName = formatRowModelName(model);
 
   const row = (
     <ComboboxItem
       hideIndicator
-      selectedFill={false}
       index={props.index}
       value={modelPickerModelKey(props.instanceId, props.slug)}
       disabled={Boolean(props.disabledReason)}
@@ -74,22 +86,21 @@ export const ModelListRow = memo(function ModelListRow(props: {
           // Names the row in full on hover only when it is cut off.
           onPointerEnter={(event) => {
             const name = event.currentTarget;
-            name.title = name.scrollWidth > name.clientWidth ? getDisplayModelName(model) : "";
+            name.title = name.scrollWidth > name.clientWidth ? displayName : "";
           }}
         >
-          {getDisplayModelName(model)}
+          {displayName}
           {/* The logo is decorative, so name the provider for screen readers. */}
           <span className="sr-only">, {props.providerDisplayName}</span>
         </div>
-        {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
         {props.subProvider ? (
-          <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
+          <span className="min-w-0 shrink truncate rounded-full border border-dashed border-border/80 bg-muted/40 px-1.5 py-0.5 text-2xs leading-none text-muted-foreground">
             {props.subProvider}
           </span>
         ) : null}
         {props.showNewBadge ? (
           <span
-            className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
+            className="shrink-0 rounded-full border border-update/35 bg-update/15 px-1.5 py-0.5 text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
             aria-label={gt`New model`}
           >
             {gt({ context: "badge on a newly added model" })`New`}
@@ -131,7 +142,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
           label={props.isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
           align="center"
         />
-        {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
+        {props.jumpLabel ? (
+          <span className="min-w-4 text-right font-mono text-xs tabular-nums text-muted-foreground/80">
+            {props.jumpLabel}
+          </span>
+        ) : null}
+        {props.isSelected ? (
+          <CheckIcon className="size-4 shrink-0 text-success" aria-hidden="true" />
+        ) : null}
       </div>
     </ComboboxItem>
   );

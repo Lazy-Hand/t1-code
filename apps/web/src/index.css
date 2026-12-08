@@ -2799,6 +2799,21 @@ code {
     inset-inline-start: var(--chat-lane-inset-start, 0px);
     inset-inline-end: var(--chat-lane-inset-end, 0px);
   }
+  .effort-stream-fill {
+    background-image:
+      radial-gradient(ellipse 55% 85% at 18% 35%, rgb(255 255 255 / 0.34), transparent 65%),
+      radial-gradient(ellipse 45% 80% at 62% 70%, rgb(255 255 255 / 0.28), transparent 60%),
+      radial-gradient(ellipse 35% 70% at 88% 30%, rgb(255 255 255 / 0.32), transparent 60%),
+      linear-gradient(90deg, #8b3dff 0%, #c038e8 42%, #ec389e 76%, #ff5ca8 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 1px 8px -2px rgb(217 70 239 / 0.45);
+  }
+  .effort-stream-pill {
+    background-color: rgb(24 24 27 / 0.72);
+    color: rgb(255 255 255);
+    backdrop-filter: blur(6px);
+  }
   @media (min-width: 640px) {
     .chat-composer-lane {
       padding-inline-start: calc(
