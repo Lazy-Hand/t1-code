@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { appendOutputTokenSample, outputTokensPerSecond } from "./useOutputTokensPerSecond";
+import {
+  INITIAL_OUTPUT_TOKEN_STATE,
+  advanceOutputTokenState,
+  appendOutputTokenSample,
+  outputTokensPerSecond,
+} from "./useOutputTokensPerSecond";
 
 function samples(...entries: ReadonlyArray<[tokens: number, at: number]>) {
   return entries.reduce<ReturnType<typeof appendOutputTokenSample>>(
@@ -30,7 +35,39 @@ it("restarts when the provider begins a new message", () => {
 });
 
 it("drops a message that ended too long ago to describe the next one", () => {
-  expect(samples([100, 0], [900, 6 * 60_000])).toEqual([{ tokens: 900, at: 6 * 60_000 }]);
+  expect(samples([100, 0], [900, 35_000])).toEqual([{ tokens: 900, at: 35_000 }]);
+});
+
+it("resets samples instead of keeping or diffing across threads or turns", () => {
+  const afterFirst = advanceOutputTokenState(INITIAL_OUTPUT_TOKEN_STATE, {
+    scopeKey: "thread-a:turn-1",
+    at: 1_000,
+    tokens: 100,
+  });
+  const afterSecond = advanceOutputTokenState(afterFirst, {
+    scopeKey: "thread-a:turn-1",
+    at: 3_000,
+    tokens: 300,
+  });
+  expect(outputTokensPerSecond(afterSecond.samples)).toBe(100);
+
+  // Older timestamp on another thread must drop thread-a's rate rather than keeping it.
+  const olderThread = advanceOutputTokenState(afterSecond, {
+    scopeKey: "thread-b:turn-1",
+    at: 2_000,
+    tokens: 500,
+  });
+  expect(outputTokensPerSecond(olderThread.samples)).toBeNull();
+  expect(olderThread.samples).toEqual([{ tokens: 500, at: 2_000 }]);
+
+  // Newer timestamp with more tokens on another turn/thread must not diff against the old scope.
+  const newerScope = advanceOutputTokenState(afterSecond, {
+    scopeKey: "thread-a:turn-2",
+    at: 5_000,
+    tokens: 600,
+  });
+  expect(outputTokensPerSecond(newerScope.samples)).toBeNull();
+  expect(newerScope.samples).toEqual([{ tokens: 600, at: 5_000 }]);
 });
 
 it("has no rate without two samples", () => {

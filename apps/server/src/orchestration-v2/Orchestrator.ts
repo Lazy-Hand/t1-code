@@ -64,6 +64,7 @@ import {
   type OrchestrationV2ThreadShellSnapshot,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadContextUsage,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   latestProviderTurnForAttempt,
@@ -611,6 +612,13 @@ export interface OrchestratorV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, OrchestratorV2Error>;
+  readonly getProviderThreadContextUsage: (
+    providerThreadId: ProviderThreadId,
+  ) => Effect.Effect<OrchestrationV2ThreadContextUsage | null, OrchestratorV2Error>;
+  readonly upsertProviderThreadContextUsage: (
+    providerThreadId: ProviderThreadId,
+    usage: OrchestrationV2ThreadContextUsage,
+  ) => Effect.Effect<void, OrchestratorV2Error>;
   readonly getThreadEventSequence: (
     threadId: ThreadId,
   ) => Effect.Effect<number, OrchestratorV2Error>;
@@ -10722,6 +10730,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdBy: command.createdBy,
           creationSource: command.creationSource,
         }),
+        ...(command.delegatedBotProjectId === undefined
+          ? {}
+          : { delegatedBotProjectId: command.delegatedBotProjectId }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
@@ -19040,6 +19051,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     getThreadTitles: Effect.fn("OrchestratorV2.getThreadTitles")(function (threadIds) {
       return projectionStore.getThreadTitles(threadIds).pipe(Effect.mapError(shellProjectionError));
     }),
+    getProviderThreadContextUsage: Effect.fn("OrchestratorV2.getProviderThreadContextUsage")(
+      function (providerThreadId) {
+        return projectionStore
+          .getProviderThreadContextUsage(providerThreadId)
+          .pipe(Effect.mapError(shellProjectionError));
+      },
+    ),
+    upsertProviderThreadContextUsage: Effect.fn("OrchestratorV2.upsertProviderThreadContextUsage")(
+      function (providerThreadId, usage) {
+        return projectionStore
+          .upsertProviderThreadContextUsage(providerThreadId, usage)
+          .pipe(Effect.mapError(shellProjectionError));
+      },
+    ),
     getThreadEventSequence: Effect.fn("OrchestratorV2.getThreadEventSequence")(function (threadId) {
       return eventSink
         .latestSequence({ threadId })

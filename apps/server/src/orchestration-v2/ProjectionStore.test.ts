@@ -7032,26 +7032,40 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const context = yield* projectionStore
           .getTurnStartContext(readThreadId, readRunId)
           .pipe(Effect.withTracer(tracer));
-        const lookups = statements.filter((statement) =>
-          statement.includes("FROM orchestration_v2_projection_turn_items"),
+        const lookups = statements.filter(
+          (statement) =>
+            statement.includes("SELECT payload_json") &&
+            statement.includes("FROM orchestration_v2_projection_turn_items"),
         );
         assert.lengthOf(lookups, 1);
+        const compactionLookups = statements.filter(
+          (statement) =>
+            statement.includes("COUNT(*)") &&
+            statement.includes("FROM orchestration_v2_projection_turn_items"),
+        );
+        assert.lengthOf(compactionLookups, 1);
         const plan = (yield* sql.unsafe<{ readonly detail: string }>(
           `EXPLAIN QUERY PLAN ${lookups[0]}`,
           [readThreadId, readRunId],
         )).map((row) => row.detail);
-        return { ids: context.turnItems.map((item) => item.id), plan };
+        const compactionPlan = (yield* sql.unsafe<{ readonly detail: string }>(
+          `EXPLAIN QUERY PLAN ${compactionLookups[0]}`,
+          [readThreadId],
+        )).map((row) => row.detail);
+        return { ids: context.turnItems.map((item) => item.id), plan, compactionPlan };
       });
 
       const lookupPlans: Array<ReadonlyArray<string>> = [];
+      const compactionPlans: Array<ReadonlyArray<string>> = [];
       for (const [from, to] of [
         [1, 1_000],
         [1_001, 10_000],
       ] as const) {
         yield* addHistory(from, to);
-        const { ids, plan } = yield* readItems(threadId, selectedRunId);
+        const { ids, plan, compactionPlan } = yield* readItems(threadId, selectedRunId);
         assert.deepEqual(ids, selectedIds);
         lookupPlans.push(plan);
+        compactionPlans.push(compactionPlan);
       }
 
       assert.deepEqual((yield* readItems(threadId, emptyRunId)).ids, []);
@@ -7077,6 +7091,16 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         assert.match(
           lookup[0]!,
           /^SEARCH .*\((?:thread_id=\? AND )?run_id=\?(?: AND thread_id=\?)?\)$/,
+        );
+      }
+      for (const plan of compactionPlans) {
+        const lookup = plan.filter((detail) =>
+          detail.includes("orchestration_v2_projection_turn_items"),
+        );
+        assert.lengthOf(lookup, 1);
+        assert.match(
+          lookup[0]!,
+          /^SEARCH .*COVERING INDEX orchestration_v2_projection_turn_items_thread_type_idx \(thread_id=\? AND type=\? AND status=\?\)$/,
         );
       }
     }),

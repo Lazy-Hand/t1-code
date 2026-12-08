@@ -1,3 +1,28 @@
+export type ContextWindowTone = "normal" | "warning" | "error";
+
+export function contextWindowTone(usedPercentage: number | null): ContextWindowTone {
+  if (usedPercentage === null) return "normal";
+  if (usedPercentage >= 90) return "error";
+  if (usedPercentage >= 80) return "warning";
+  return "normal";
+}
+
+export function contextWindowAutoCompactTick(
+  threshold: number | null,
+  maxTokens: number | null,
+): number | null {
+  if (
+    threshold === null ||
+    maxTokens === null ||
+    threshold <= 0 ||
+    maxTokens <= 0 ||
+    threshold >= maxTokens
+  ) {
+    return null;
+  }
+  return (threshold / maxTokens) * 100;
+}
+
 const formats = new Map<string, Intl.NumberFormat>();
 
 function formatFraction(value: number, locale: string | undefined): string {

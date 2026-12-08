@@ -453,17 +453,11 @@ export const layer = Layer.mergeAll(
   layerLegacyV1ThreadImporterProvided,
 );
 
-const layerBotContextServiceProvided = BotContextService.layer.pipe(
-  Layer.provide(layerProjectService),
-);
-
 const layerBotServiceProvided = BotService.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(
-      layerBotContextServiceProvided,
-      layerThreadLaunchProvided,
-      ProjectionStore.layer,
-    ).pipe(Layer.provideMerge(layerProjectService)),
+    Layer.mergeAll(BotContextService.layer, layerThreadLaunchProvided, ProjectionStore.layer).pipe(
+      Layer.provideMerge(layerProjectService),
+    ),
   ),
 );
 
@@ -473,7 +467,7 @@ export const layerProduction = Layer.mergeAll(
   ),
   layer,
   layerManagedProjectFoldersProvided,
-  layerBotContextServiceProvided,
+  BotContextService.layer,
   layerBotServiceProvided,
   layerThreadLaunchProvided,
   layerThreadImportProvided,

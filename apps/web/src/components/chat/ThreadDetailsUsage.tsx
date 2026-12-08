@@ -24,7 +24,11 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import { formatContextWindowTokens } from "../../lib/contextWindow";
+import {
+  contextWindowAutoCompactTick,
+  contextWindowTone,
+  formatContextWindowTokens,
+} from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
@@ -188,10 +192,8 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
       : null;
   const threshold = usage.autoCompactThreshold ?? null;
-  const tick =
-    maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
-      ? (threshold / maxTokens) * 100
-      : null;
+  const tick = contextWindowAutoCompactTick(threshold, maxTokens);
+  const contextTone = contextWindowTone(used);
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
@@ -208,7 +210,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
         <UsageRow
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+          tone={contextTone === "normal" ? null : contextTone}
           tick={tick}
           muted
           value={

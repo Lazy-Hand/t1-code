@@ -504,10 +504,11 @@ export function layerWithRegistry<Error>(
         }),
         Layer.mock(BotContextService.BotContextService)({
           botsRoot: "/unused/bots",
-          prepareTurnContext: () => Effect.succeed({ context: "", commit: () => Effect.void }),
-          prepareMentionedBotsContext: () => Effect.succeed(""),
+          prepareTurnContext: () => Effect.succeed(BotContextService.NO_BOT_DELIVERY),
+          prepareMentionedBotsContext: () => Effect.succeed(BotContextService.NO_BOT_DELIVERY),
           loadDelegatedBotContext: () => Effect.succeedNone,
           invalidateProject: () => Effect.void,
+          invalidateThreadSession: () => Effect.void,
         }),
       ),
     ),

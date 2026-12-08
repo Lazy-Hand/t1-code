@@ -9805,10 +9805,12 @@
   "af52121a8d2b19d9": "Kompaktiert nicht automatisch",
   "a082cfba804653ff": ["Kontext: ", ["used"], " % genutzt"],
   "39baa54ba2d58d5a": ["Kontext: ", ["used"], " Tokens belegt"],
+  "b07c7fe7b2ef021a": ["Kontext: ", ["percent"], " % (", ["used"], " / ", ["max"], ")"],
   "4e93398187ffe236": [["rate"], " Tok./s"],
   "f70dcd91536eb023": "Kontextfenster",
   "e284d76bb8a2f715": [["used"], " von ", ["max"], " Tokens"],
   "06ccbd71b0b70931": [["left"], " übrig"],
+  "7606f5c42a247b44": "Aufschlüsselung wird geladen…",
   "82ff96c2f957fcc0": "Für diese Sitzung gibt es keine Aufschlüsselung nach Kategorie.",
   "af8cf253663d2106": "System-Prompt",
   "38e3fa341c74d3b5": "Tool-Definitionen",
@@ -9819,16 +9821,41 @@
   "44ab9ae13e7e2157": "Tool-Ergebnisse",
   "33a5e8d885d2f481": "Auto-Kompakt-Puffer",
   "1e362a8a5cad5a9d": "Kompaktierungsreserve",
-  "43bad790af5c676e": "Aufgeschobene Tools",
   "0e41d5b23fff4d46": "Anweisungen",
-  "499f20637b114057": [["count"], " Tools"],
-  "33471014fceaa12e": [["count"], " MCP-Tools"],
-  "77160d499a814870": [["count"], " Dateien"],
-  "6d6b72a4d8c3eac4": [["count"], " Agenten"],
-  "4fbefb1c7c9b4642": [["count"], " Skills"],
+  "fdc1d111c1e2d0b6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Tool"],
+        "other": [["count"], " Tools"]
+      }
+    ]
+  ],
+  "7296480cb9ca1fb1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " MCP-Tool"],
+        "other": [["count"], " MCP-Tools"]
+      }
+    ]
+  ],
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Skill"],
+        "other": [["count"], " Skills"]
+      }
+    ]
+  ],
   "e95f390309d81bf8": "Nachrichten und Zusammenfassung",
   "5f0d40b5e03b327c": "Tool-Ausgabe",
   "b67dfd6af7548dc9": "Angeheftet",
+  "a1b8d5b2b09e1c48": "Reserviert",
   "4d6e99a8f2d89906": "Anbietereinstellungen öffnen",
   "4a2910e1cc245da8": "Kein Anbieter verfügbar",
   "bfe31dadc9126bc6": "Die Zwischenablage-API ist beim Kopieren der Codex-Feedback-Thread-ID nicht verfügbar.",

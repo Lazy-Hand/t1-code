@@ -22,6 +22,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import {
+  DEFAULT_HANDOFF_TOKEN_CAP,
+  handoffBudget,
+} from "@t3tools/provider-core/server/handoffBudget";
 import * as BotContextService from "../bots/BotContextService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
@@ -479,17 +483,38 @@ export const layer: Layer.Layer<
                 records: message.context?.records ?? [],
                 localEnvironmentId,
               });
-          const mentionedBotsContext =
+          const mentionedBotsDelivery =
             mentionedBotProjectIds.length === 0 || Option.isNone(botContextOption)
-              ? ""
-              : yield* projections.getThreadRecords(input.threadId, [], {}).pipe(
-                  Effect.flatMap(({ thread }) =>
-                    botContextOption.value.prepareMentionedBotsContext({
-                      projectIds: mentionedBotProjectIds,
-                      excludeProjectId: thread.projectId,
-                    }),
-                  ),
-                );
+              ? BotContextService.NO_BOT_DELIVERY
+              : yield* Effect.gen(function* () {
+                  const [{ thread }, compactionCount] = yield* Effect.all(
+                    [
+                      projections.getThreadRecords(input.threadId, [], {}),
+                      projections.getThreadCompactionCount(input.threadId),
+                    ],
+                    { concurrency: "unbounded" },
+                  );
+                  const maxContextBytes =
+                    loaded.providerThread.contextUsage == null
+                      ? undefined
+                      : handoffBudget({
+                          tokenCap: DEFAULT_HANDOFF_TOKEN_CAP,
+                          userText: projectedText,
+                          attachments: message.attachments,
+                          providerThread: loaded.providerThread,
+                          nativeContextEstimate: 0,
+                        });
+                  return yield* botContextOption.value.prepareMentionedBotsContext({
+                    threadId: input.threadId,
+                    providerThreadId: loaded.providerThread.id,
+                    nativeThreadId: loaded.providerThread.nativeThreadRef?.nativeId ?? null,
+                    compactionCount,
+                    projectIds: mentionedBotProjectIds,
+                    excludeProjectId: thread.delegatedBotProjectId ?? thread.projectId,
+                    ...(maxContextBytes === undefined ? {} : { maxContextBytes }),
+                  });
+                });
+          const steerText = withInlineContext(mentionedBotsDelivery.context, projectedText);
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,
@@ -502,7 +527,7 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withInlineContext(mentionedBotsContext, projectedText),
+                text: steerText,
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,
@@ -513,6 +538,9 @@ export const layer: Layer.Layer<
                   ? {}
                   : { senderThreadId: message.senderThreadId }),
               },
+              ...(steerText === projectedText
+                ? {}
+                : { inlineContextLength: steerText.length - projectedText.length }),
             })
             .pipe(
               Effect.catchTags({
@@ -545,6 +573,9 @@ export const layer: Layer.Layer<
                 }),
               ),
             );
+          yield* mentionedBotsDelivery
+            .commit(loaded.providerThread.nativeThreadRef?.nativeId ?? null)
+            .pipe(Effect.ignoreCause);
         },
         (effect, input) =>
           effect.pipe(

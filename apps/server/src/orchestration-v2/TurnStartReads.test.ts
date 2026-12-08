@@ -5,6 +5,7 @@ import {
   EventId,
   MessageId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   RunId,
   RuntimeRequestId,
@@ -285,7 +286,38 @@ it.effect.each(["sqlite"] as const)(
       );
       assert.equal(context.messages.find((m) => m.id === messageId)?.text, "Continue");
       assert.isTrue(context.hasConversation);
+      assert.equal(context.compactionCount, 0);
       assert.deepEqual(context.turnItems, []);
+      yield* store.apply({
+        id: EventId.make("compaction:completed"),
+        type: "turn-item.updated",
+        threadId,
+        runId: oldRunId,
+        occurredAt: now,
+        payload: {
+          ...item,
+          id: TurnItemId.make("compaction:completed"),
+          type: "compaction",
+          driver: ProviderDriverKind.make("codex"),
+          status: "completed",
+        },
+      });
+      yield* store.apply({
+        id: EventId.make("compaction:failed"),
+        type: "turn-item.updated",
+        threadId,
+        runId: oldRunId,
+        occurredAt: now,
+        payload: {
+          ...item,
+          id: TurnItemId.make("compaction:failed"),
+          type: "compaction",
+          driver: ProviderDriverKind.make("codex"),
+          status: "failed",
+        },
+      });
+      assert.equal((yield* store.getTurnStartContext(threadId, runId)).compactionCount, 1);
+      assert.equal(yield* store.getThreadCompactionCount(threadId), 1);
       assert.deepEqual(yield* store.getTurnStartHistory(threadId), [item]);
       assert.deepEqual(yield* store.getTurnStartHistory(threadId, [oldRunId]), [item]);
       assert.deepEqual(yield* store.getTurnStartHistory(threadId, [runId]), []);

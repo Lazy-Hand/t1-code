@@ -93,12 +93,13 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       // A removal can also be an archive, so it only prompts a re-check.
       refreshTrigger: refreshThreadLookup,
     }),
-    // The live session's breakdown moves with every turn, so an answer never stays fresh.
+    // Stale at 0 so every open fetches the latest breakdown; keep warm briefly so reopening does
+    // not flash the no-breakdown fallback while the RPC is in flight.
     threadContextUsage: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-context-usage",
       tag: ORCHESTRATION_V2_WS_METHODS.getThreadContextUsage,
       staleTimeMs: 0,
-      idleTtlMs: 0,
+      idleTtlMs: 5 * 60_000,
     }),
     threadLinkMetadata: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-link-metadata",

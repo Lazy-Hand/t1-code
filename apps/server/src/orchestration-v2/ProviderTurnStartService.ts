@@ -1432,6 +1432,13 @@ export const layer: Layer.Layer<
           ],
         });
         if (!settled.committed) return;
+        yield* botContext
+          .invalidateThreadSession({
+            threadId: projection.thread.id,
+            providerThreadId: providerThread.id,
+            nativeThreadId: providerThread.nativeThreadRef?.nativeId ?? null,
+          })
+          .pipe(Effect.ignoreCause);
         // The restarted start captures the same baseline; never let the two write at once.
         yield* baseline;
         return CUT_TURN_SETTLED;
@@ -1519,162 +1526,237 @@ export const layer: Layer.Layer<
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
-      const handoffContextForThread = (loadedProviderThread: OrchestrationV2ProviderThread) => {
-        const measuredContext = latestNativeContextUsage(projection, providerThread);
-        const previousSelection =
-          measuredContext?.modelSelection ??
-          projection.runs.findLast(
+      const compactionCount = projection.compactionCount;
+      const excludeBotProjectId =
+        projection.thread.delegatedBotProjectId ?? projection.thread.projectId;
+      const isPromptlessResume =
+        manualResume && unsentResumeMessage === undefined && userText === "";
+      const canInjectBotContext = !slashCommand && !isPromptlessResume;
+      const mentionedBotProjectIds = canInjectBotContext
+        ? collectReferencedBotProjectIds({
+            text: providerMessage.text,
+            records: providerMessage.context?.records ?? [],
+            localEnvironmentId,
+            excludeProjectId: excludeBotProjectId,
+          })
+        : [];
+      const handoffContextForThread = Effect.fn("ProviderTurnStartService.handoffContextForThread")(
+        function* (loadedProviderThread: OrchestrationV2ProviderThread) {
+          const measuredContext = latestNativeContextUsage(projection, providerThread);
+          const previousSelection =
+            measuredContext?.modelSelection ??
+            projection.runs.findLast(
+              (source) =>
+                source.ordinal < run.ordinal &&
+                source.startedAt !== null &&
+                source.providerThreadId === providerThread.id,
+            )?.modelSelection;
+          const sameSelection =
+            previousSelection === undefined ||
+            modelSelectionsEqual(previousSelection, run.modelSelection);
+          const sameNativeThread =
+            loadedProviderThread.nativeThreadRef?.nativeId ===
+            providerThread.nativeThreadRef?.nativeId;
+          const threadUsage = loadedProviderThread.contextUsage ?? providerThread.contextUsage;
+          const previousUsage = measuredContext
+            ? { ...threadUsage, ...measuredContext.usage }
+            : threadUsage;
+          const reuseTelemetry =
+            sameSelection ||
+            (previousSelection !== undefined &&
+              session.canReuseContextUsage?.(previousSelection, run.modelSelection) === true);
+          const knownModelWindow = session.getModelContextWindow?.(
+            run.modelSelection,
+            resolvedRuntimePolicy.cwd,
+          );
+          const handoffUsage = contextUsageForHandoff({
+            sameNativeThread,
+            sameSelection,
+            reuseTelemetry,
+            previousUsage,
+            knownModelWindow,
+          });
+          const settledHandoffs = projection.contextHandoffs.filter(
+            (handoff) =>
+              handoff.toProviderThreadId === providerThread.id &&
+              handoff.delivery?.nativeThreadId === loadedProviderThread.nativeThreadRef?.nativeId &&
+              handoff.delivery?.status !== "pending",
+          );
+          const deliveredItemIds = new Set(
+            settledHandoffs.flatMap((handoff) => handoff.delivery?.itemIds ?? []),
+          );
+          const coveredItemIds = new Set([
+            ...deliveredItemIds,
+            ...settledHandoffs.flatMap((handoff) => handoff.delivery?.omittedItemIds ?? []),
+          ]);
+          const droppedAttemptIds = new Set(
+            projection.providerTurns
+              .filter((turn) => !isDeliveredProviderTurn(turn))
+              .map((turn) => turn.runAttemptId),
+          );
+          const acceptedAttempts = projection.attempts.filter(
+            (source) =>
+              source.providerThreadId === providerThread.id && deliveredAttemptIds.has(source.id),
+          );
+          const nativeInputRunIds = new Set(
+            acceptedAttempts
+              .filter(
+                (source) =>
+                  source.nativeThreadId !== undefined &&
+                  source.nativeThreadId === loadedProviderThread.nativeThreadRef?.nativeId,
+              )
+              .map((source) => source.runId),
+          );
+          const legacyInputRunIds = new Set(
+            acceptedAttempts
+              .filter((source) => source.nativeThreadId === undefined)
+              .map((source) => source.runId),
+          );
+          const legacyRecoveredRunIds = new Set(
+            projection.runs
+              .filter(
+                (source) =>
+                  source.providerThreadId === providerThread.id &&
+                  settledHandoffs.some(
+                    (handoff) =>
+                      handoff.strategy === "full_thread_summary" &&
+                      handoff.fromProviderThreadIds.includes(providerThread.id) &&
+                      source.ordinal >= handoff.coveredRunOrdinals.from &&
+                      source.ordinal <= handoff.coveredRunOrdinals.to,
+                  ),
+              )
+              .map((source) => source.id),
+          );
+          // Row identity survives recovery; only accepted native input and delivered history occupy the new session.
+          const nativeContextEstimate = Effect.gen(function* () {
+            return sameNativeThread
+              ? (yield* projectionStore.getTurnStartHistory(input.threadId)).reduce((sum, item) => {
+                  const acceptedNatively =
+                    item.providerThreadId === providerThread.id &&
+                    item.runId !== null &&
+                    (nativeInputRunIds.has(item.runId) ||
+                      (legacyInputRunIds.has(item.runId) &&
+                        !coveredItemIds.has(item.id) &&
+                        !legacyRecoveredRunIds.has(item.runId)));
+                  if (
+                    item.runId === run.id ||
+                    (!acceptedNatively && !deliveredItemIds.has(item.id))
+                  )
+                    return sum;
+                  const historical = historicalMessage(item);
+                  const nativeAttachments =
+                    item.type === "user_message" && acceptedNatively
+                      ? attachmentTokenAllowance(item.attachments)
+                      : 0;
+                  return (
+                    sum +
+                    (historical === null ? 0 : estimateTextTokens(historical.text)) +
+                    nativeAttachments
+                  );
+                }, 0)
+              : 0;
+          });
+          const modelContextWindow =
+            knownModelWindow ??
+            (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
+          const budgetProviderThread = {
+            ...loadedProviderThread,
+            contextUsage: handoffUsage,
+          };
+          const missedRuns = projection.runs.filter(
             (source) =>
               source.ordinal < run.ordinal &&
-              source.startedAt !== null &&
-              source.providerThreadId === providerThread.id,
-          )?.modelSelection;
-        const sameSelection =
-          previousSelection === undefined ||
-          modelSelectionsEqual(previousSelection, run.modelSelection);
-        const sameNativeThread =
-          loadedProviderThread.nativeThreadRef?.nativeId ===
-          providerThread.nativeThreadRef?.nativeId;
-        const threadUsage = loadedProviderThread.contextUsage ?? providerThread.contextUsage;
-        const previousUsage = measuredContext
-          ? { ...threadUsage, ...measuredContext.usage }
-          : threadUsage;
-        const reuseTelemetry =
-          sameSelection ||
-          (previousSelection !== undefined &&
-            session.canReuseContextUsage?.(previousSelection, run.modelSelection) === true);
-        const knownModelWindow = session.getModelContextWindow?.(
-          run.modelSelection,
-          resolvedRuntimePolicy.cwd,
-        );
-        const handoffUsage = contextUsageForHandoff({
-          sameNativeThread,
-          sameSelection,
-          reuseTelemetry,
-          previousUsage,
-          knownModelWindow,
-        });
-        const settledHandoffs = projection.contextHandoffs.filter(
-          (handoff) =>
-            handoff.toProviderThreadId === providerThread.id &&
-            handoff.delivery?.nativeThreadId === loadedProviderThread.nativeThreadRef?.nativeId &&
-            handoff.delivery?.status !== "pending",
-        );
-        const deliveredItemIds = new Set(
-          settledHandoffs.flatMap((handoff) => handoff.delivery?.itemIds ?? []),
-        );
-        const coveredItemIds = new Set([
-          ...deliveredItemIds,
-          ...settledHandoffs.flatMap((handoff) => handoff.delivery?.omittedItemIds ?? []),
-        ]);
-        const droppedAttemptIds = new Set(
-          projection.providerTurns
-            .filter((turn) => !isDeliveredProviderTurn(turn))
-            .map((turn) => turn.runAttemptId),
-        );
-        const acceptedAttempts = projection.attempts.filter(
-          (source) =>
-            source.providerThreadId === providerThread.id && deliveredAttemptIds.has(source.id),
-        );
-        const nativeInputRunIds = new Set(
-          acceptedAttempts
-            .filter(
-              (source) =>
-                source.nativeThreadId !== undefined &&
-                source.nativeThreadId === loadedProviderThread.nativeThreadRef?.nativeId,
-            )
-            .map((source) => source.runId),
-        );
-        const legacyInputRunIds = new Set(
-          acceptedAttempts
-            .filter((source) => source.nativeThreadId === undefined)
-            .map((source) => source.runId),
-        );
-        const legacyRecoveredRunIds = new Set(
-          projection.runs
-            .filter(
-              (source) =>
-                source.providerThreadId === providerThread.id &&
-                settledHandoffs.some(
-                  (handoff) =>
-                    handoff.strategy === "full_thread_summary" &&
-                    handoff.fromProviderThreadIds.includes(providerThread.id) &&
-                    source.ordinal >= handoff.coveredRunOrdinals.from &&
-                    source.ordinal <= handoff.coveredRunOrdinals.to,
-                ),
-            )
-            .map((source) => source.id),
-        );
-        // Row identity survives recovery; only accepted native input and delivered history occupy the new session.
-        const nativeContextEstimate = Effect.gen(function* () {
-          return sameNativeThread
-            ? (yield* projectionStore.getTurnStartHistory(input.threadId)).reduce((sum, item) => {
-                const acceptedNatively =
-                  item.providerThreadId === providerThread.id &&
-                  item.runId !== null &&
-                  (nativeInputRunIds.has(item.runId) ||
-                    (legacyInputRunIds.has(item.runId) &&
-                      !coveredItemIds.has(item.id) &&
-                      !legacyRecoveredRunIds.has(item.runId)));
-                if (item.runId === run.id || (!acceptedNatively && !deliveredItemIds.has(item.id)))
-                  return sum;
-                const historical = historicalMessage(item);
-                const nativeAttachments =
-                  item.type === "user_message" && acceptedNatively
-                    ? attachmentTokenAllowance(item.attachments)
-                    : 0;
-                return (
-                  sum +
-                  (historical === null ? 0 : estimateTextTokens(historical.text)) +
-                  nativeAttachments
-                );
-              }, 0)
-            : 0;
-        });
-        const modelContextWindow =
-          knownModelWindow ??
-          (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
-        const budgetProviderThread = {
-          ...loadedProviderThread,
-          contextUsage: handoffUsage,
-        };
-        const missedRuns = projection.runs.filter(
-          (source) =>
-            source.ordinal < run.ordinal &&
-            source.providerThreadId === providerThread.id &&
-            (source.status === "failed" ||
-              source.status === "interrupted" ||
-              (source.status === "cancelled" && droppedAttemptIds.has(source.activeAttemptId))) &&
-            !deliveredAttemptIds.has(source.activeAttemptId),
-        );
-        const missedRunIds = new Set(missedRuns.map((source) => source.id));
-        return {
-          sameNativeThread,
-          handoffUsage,
-          deliveredItemIds,
-          coveredItemIds,
-          acceptedAttempts,
-          nativeInputRunIds,
-          legacyInputRunIds,
-          missedRuns,
-          missedRunIds,
-          budget: Effect.gen(function* () {
-            return handoffBudget({
-              tokenCap,
-              modelContextWindow,
-              userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
-              attachments: providerMessage.attachments,
-              providerThread: budgetProviderThread,
-              nativeContextEstimate:
-                budgetProviderThread.contextUsage?.usedTokens === undefined
-                  ? yield* nativeContextEstimate
-                  : 0,
-            });
-          }),
-        };
-      };
+              source.providerThreadId === providerThread.id &&
+              (source.status === "failed" ||
+                source.status === "interrupted" ||
+                (source.status === "cancelled" && droppedAttemptIds.has(source.activeAttemptId))) &&
+              !deliveredAttemptIds.has(source.activeAttemptId),
+          );
+          const missedRunIds = new Set(missedRuns.map((source) => source.id));
+          const loadedNativeThreadId = loadedProviderThread.nativeThreadRef?.nativeId ?? null;
+          const forceFreshNativeSession =
+            !sameNativeThread && loadedProviderThread.nativeThreadRef === null;
+          const turnDelivery = canInjectBotContext
+            ? yield* botContext.prepareTurnContext({
+                threadId: projection.thread.id,
+                projectId: projection.thread.projectId,
+                ...(projection.thread.delegatedBotProjectId === undefined
+                  ? {}
+                  : { delegatedBotProjectId: projection.thread.delegatedBotProjectId }),
+                providerThreadId: providerThread.id,
+                nativeThreadId: loadedNativeThreadId,
+                compactionCount,
+                ...(forceFreshNativeSession ? { forceFreshNativeSession: true } : {}),
+              })
+            : BotContextService.NO_BOT_DELIVERY;
+          const basePromptText = [turnDelivery.context, restartNote, userText]
+            .filter((part) => part !== "")
+            .join("\n\n");
+          const mentionedMaxContextBytes =
+            canInjectBotContext && mentionedBotProjectIds.length > 0
+              ? handoffBudget({
+                  tokenCap: DEFAULT_HANDOFF_TOKEN_CAP,
+                  modelContextWindow,
+                  userText: basePromptText,
+                  attachments: providerMessage.attachments,
+                  providerThread: budgetProviderThread,
+                  nativeContextEstimate: 0,
+                })
+              : undefined;
+          const mentionedDelivery =
+            canInjectBotContext && mentionedBotProjectIds.length > 0
+              ? yield* botContext.prepareMentionedBotsContext({
+                  threadId: projection.thread.id,
+                  providerThreadId: providerThread.id,
+                  nativeThreadId: loadedNativeThreadId,
+                  compactionCount,
+                  projectIds: mentionedBotProjectIds,
+                  excludeProjectId: excludeBotProjectId,
+                  ...(mentionedMaxContextBytes === undefined
+                    ? {}
+                    : { maxContextBytes: mentionedMaxContextBytes }),
+                  ...(forceFreshNativeSession ? { forceFreshNativeSession: true } : {}),
+                })
+              : BotContextService.NO_BOT_DELIVERY;
+          const botDeliveries = {
+            turn: turnDelivery,
+            mentioned: mentionedDelivery,
+            combinedContext: [turnDelivery.context, mentionedDelivery.context]
+              .filter((part) => part !== "")
+              .join("\n\n"),
+          };
+          const budgetUserText = [botDeliveries.combinedContext, restartNote, userText]
+            .filter((part) => part !== "")
+            .join("\n\n");
+          return {
+            sameNativeThread,
+            handoffUsage,
+            deliveredItemIds,
+            coveredItemIds,
+            acceptedAttempts,
+            nativeInputRunIds,
+            legacyInputRunIds,
+            missedRuns,
+            missedRunIds,
+            botDeliveries,
+            budget: Effect.gen(function* () {
+              return handoffBudget({
+                tokenCap,
+                modelContextWindow,
+                userText: budgetUserText,
+                attachments: providerMessage.attachments,
+                providerThread: budgetProviderThread,
+                nativeContextEstimate:
+                  budgetProviderThread.contextUsage?.usedTokens === undefined
+                    ? yield* nativeContextEstimate
+                    : 0,
+              });
+            }),
+          };
+        },
+      );
       const prepareRetryHandoff = Effect.fn("ProviderTurnStartService.prepareRetryHandoff")(
-        function* (context: ReturnType<typeof handoffContextForThread>) {
+        function* (context: Effect.Success<ReturnType<typeof handoffContextForThread>>) {
           const { missedRunIds, coveredItemIds, missedRuns, acceptedAttempts } = context;
           const missedHistory =
             missedRunIds.size === 0
@@ -1793,7 +1875,9 @@ export const layer: Layer.Layer<
         ];
       };
       let resumedRetryHandoff: Effect.Success<ReturnType<typeof prepareRetryHandoff>> | undefined;
-      let resumedHandoffContext: ReturnType<typeof handoffContextForThread> | undefined;
+      let resumedHandoffContext:
+        | Effect.Success<ReturnType<typeof handoffContextForThread>>
+        | undefined;
       let portableForkFallback: OrchestrationV2ContextHandoff | undefined;
       let recoveryTurnItem: OrchestrationV2TurnItem | undefined;
       // The summary handoff, its transfer and the item showing it, for a turn moved to a fresh session.
@@ -2217,7 +2301,7 @@ export const layer: Layer.Layer<
               }),
         );
         if (resumed._tag === "Success") {
-          const context = handoffContextForThread(resumed.success);
+          const context = yield* handoffContextForThread(resumed.success);
           context.budget = yield* Effect.cached(context.budget);
           resumedHandoffContext = context;
           resumedRetryHandoff = yield* prepareRetryHandoff(context);
@@ -2234,7 +2318,7 @@ export const layer: Layer.Layer<
           );
           if (fits) return resumed.success;
           const freshThread = { ...resumed.success, nativeThreadRef: null };
-          const freshContext = handoffContextForThread(freshThread);
+          const freshContext = yield* handoffContextForThread(freshThread);
           const handoff = rewoundHandoff ?? (yield* recoveryHandoff).handoff;
           const fitsFresh = yield* deliverContextHandoffs({
             handoffs: withRecoveryHandoff(handoff),
@@ -2371,7 +2455,8 @@ export const layer: Layer.Layer<
         return;
       }
       const now = yield* DateTime.now;
-      const handoffContext = resumedHandoffContext ?? handoffContextForThread(loadedProviderThread);
+      const handoffContext =
+        resumedHandoffContext ?? (yield* handoffContextForThread(loadedProviderThread));
       const {
         sameNativeThread,
         handoffUsage,
@@ -2380,6 +2465,7 @@ export const layer: Layer.Layer<
         nativeInputRunIds,
         legacyInputRunIds,
         budget,
+        botDeliveries,
       } = handoffContext;
       const retryHandoff = resumedRetryHandoff ?? (yield* prepareRetryHandoff(handoffContext));
       const carriesPendingContext =
@@ -2388,7 +2474,8 @@ export const layer: Layer.Layer<
         retryHandoff.attachments.length > 0 ||
         sideChatHandoff !== undefined ||
         restartNote !== "" ||
-        noteContinuation;
+        noteContinuation ||
+        botDeliveries.combinedContext !== "";
       // Pending context turns the resume into a prompted turn, which needs no native resume.
       if (
         manualResume &&
@@ -2624,6 +2711,7 @@ export const layer: Layer.Layer<
         });
       });
       let inlineDeliveredHandoffs: ReadonlyArray<OrchestrationV2ContextHandoff> = [];
+      let committedBotDeliveries: ReadonlyArray<BotContextService.BotTurnContextDelivery> = [];
       let promptDroppedOnTerminal = false;
       const inlineDeliveryLock = yield* Semaphore.make(1);
       // A turn recovered in a fresh native session delivers to that session instead.
@@ -2632,10 +2720,15 @@ export const layer: Layer.Layer<
         budget,
         deliveredItemIds,
         retryHandoff,
+        botDeliveries,
       };
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
-          const { providerThread: targetThread, retryHandoff } = deliveryTarget;
+          const {
+            providerThread: targetThread,
+            retryHandoff,
+            botDeliveries: targetBotDeliveries,
+          } = deliveryTarget;
           const retryHandoffIds = new Set(retryHandoff.handoffs.map((handoff) => handoff.id));
           const delivery = yield* deliverContextHandoffs({
             handoffs: [...effectiveHandoffs, ...retryHandoff.handoffs],
@@ -2656,35 +2749,13 @@ export const layer: Layer.Layer<
             persist: persistHandoff,
           });
           if (!(yield* isCurrentAttemptInStatus("running"))) return;
-          const compactionCount = projection.turnItems.filter(
-            (item) => item.type === "compaction",
-          ).length;
-          const botDelivery =
+          const activeBotDeliveries =
             compact || slashCommand || (turnInput.resume && userText === "")
-              ? { context: "", commit: (_acceptedNativeId?: string | null) => Effect.void }
-              : yield* botContext.prepareTurnContext({
-                  threadId: projection.thread.id,
-                  projectId: projection.thread.projectId,
-                  providerThreadId: targetThread.id,
-                  nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
-                  compactionCount,
-                });
-          const mentionedBotProjectIds =
-            compact || slashCommand || (turnInput.resume && userText === "")
-              ? []
-              : collectReferencedBotProjectIds({
-                  text: providerMessage.text,
-                  records: providerMessage.context?.records ?? [],
-                  localEnvironmentId,
-                  excludeProjectId: projection.thread.projectId,
-                });
-          const mentionedBotsContext =
-            mentionedBotProjectIds.length === 0
-              ? ""
-              : yield* botContext.prepareMentionedBotsContext({
-                  projectIds: mentionedBotProjectIds,
-                  excludeProjectId: projection.thread.projectId,
-                });
+              ? {
+                  turn: BotContextService.NO_BOT_DELIVERY,
+                  mentioned: BotContextService.NO_BOT_DELIVERY,
+                }
+              : targetBotDeliveries;
           const start = compact ? session.compactThread! : session.startTurn;
           // Like history, the side chat context waits for a turn that sends a prompt.
           const sideChatContext =
@@ -2701,8 +2772,8 @@ export const layer: Layer.Layer<
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
           const context = [
-            botDelivery.context,
-            mentionedBotsContext,
+            activeBotDeliveries.turn.context,
+            activeBotDeliveries.mentioned.context,
             delivery.context,
             sideChatContext,
             restartNote,
@@ -2768,10 +2839,12 @@ export const layer: Layer.Layer<
               if (promptDroppedOnTerminal) return;
               // After provider acceptance, failed delivery bookkeeping must not stop live ingestion.
               const nativeThreadId = targetThread.nativeThreadRef?.nativeId;
+              committedBotDeliveries = [activeBotDeliveries.turn, activeBotDeliveries.mentioned];
               yield* Effect.forEach(
                 [
                   delivery.delivered,
-                  botDelivery.commit(nativeThreadId ?? null),
+                  activeBotDeliveries.turn.commit(nativeThreadId ?? null),
+                  activeBotDeliveries.mentioned.commit(nativeThreadId ?? null),
                   ...(sideChatContext === "" ||
                   sideChatHandoff === undefined ||
                   nativeThreadId == null
@@ -2853,7 +2926,7 @@ export const layer: Layer.Layer<
             replacement.nativeThreadRef.nativeId === runningProviderThread.nativeThreadRef?.nativeId
           )
             return undefined;
-          const freshContext = handoffContextForThread(replacement);
+          const freshContext = yield* handoffContextForThread(replacement);
           const { nativeMetadata: _lostMetadata, ...running } = runningProviderThread;
           const recoveredThread: OrchestrationV2ProviderThread = {
             ...running,
@@ -2912,6 +2985,7 @@ export const layer: Layer.Layer<
             budget: freshContext.budget,
             deliveredItemIds: freshContext.deliveredItemIds,
             retryHandoff: yield* prepareRetryHandoff(freshContext),
+            botDeliveries: freshContext.botDeliveries,
           };
           yield* startWithHandoffs({ ...turnInput, providerThread: recoveredThread });
           return recoveredThread;
@@ -2971,8 +3045,15 @@ export const layer: Layer.Layer<
         hasWorkspaceMoved: runControls.hasWorkspaceMoved,
         loadDroppedInlineHandoffs: () =>
           inlineDeliveryLock.withPermits(1)(
-            Effect.sync(() => {
+            Effect.gen(function* () {
               promptDroppedOnTerminal = true;
+              const deliveriesToRollback = committedBotDeliveries;
+              committedBotDeliveries = [];
+              yield* Effect.forEach(
+                deliveriesToRollback,
+                (botDelivery) => botDelivery.rollback().pipe(Effect.ignoreCause),
+                { discard: true },
+              );
               return inlineDeliveredHandoffs;
             }),
           ),
