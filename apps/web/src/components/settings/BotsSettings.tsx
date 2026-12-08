@@ -2,6 +2,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
@@ -11,6 +12,7 @@ import {
   BrainIcon,
   LayersIcon,
   MessageSquareIcon,
+  PencilIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -19,6 +21,7 @@ import { useState } from "react";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { BotMemoryDrawer } from "~/components/bots/BotMemoryDrawer";
 import { CreateBotDialog } from "~/components/bots/CreateBotDialog";
+import { EditBotDialog } from "~/components/bots/EditBotDialog";
 import {
   formatByteCount,
   formatFailureMessage,
@@ -42,6 +45,7 @@ import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
+import { useEnvironmentScope } from "~/state/session";
 import { SettingsRow, SettingsSection, SettingsPageContainer } from "./settingsLayout";
 
 function BotSettingsRow(props: {
@@ -51,6 +55,7 @@ function BotSettingsRow(props: {
   readonly onOpenHomeChat: () => void;
   readonly onOpenMemory: () => void;
   readonly onConsolidate: () => void;
+  readonly onEdit: () => void;
   readonly onRequestDelete: () => void;
 }) {
   const gt = useGT();
@@ -59,6 +64,7 @@ function BotSettingsRow(props: {
     serverEnvironment.consolidateBotMemory.permissionAtom(environmentId),
   );
   const canDelete = useAtomValue(serverEnvironment.deleteBot.permissionAtom(environmentId));
+  const canEditBot = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const projectLike = {
     environmentId,
     id: bot.projectId,
@@ -131,6 +137,16 @@ function BotSettingsRow(props: {
           <Button
             type="button"
             size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Edit ${{ bot: bot.title }}`}
+            disabled={!canEditBot}
+            onClick={props.onEdit}
+          >
+            <PencilIcon />
+          </Button>
+          <Button
+            type="button"
+            size="icon-xs"
             variant="ghost-destructive"
             disabled={!canDelete}
             aria-label={gt`Delete ${{ bot: bot.title }}`}
@@ -161,6 +177,7 @@ export function BotsSettings() {
   const [createOpen, setCreateOpen] = useState(false);
   const createDialogOpen = createOpen || search.new === true;
   const [memoryTarget, setMemoryTarget] = useState<ScopedBotSummary | null>(null);
+  const [editTarget, setEditTarget] = useState<ScopedBotSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScopedBotSummary | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -280,6 +297,7 @@ export function BotsSettings() {
               }
               onOpenMemory={() => setMemoryTarget(entry)}
               onConsolidate={() => void handleConsolidate(entry)}
+              onEdit={() => setEditTarget(entry)}
               onRequestDelete={() => {
                 setDeleteFiles(false);
                 setDeleteTarget(entry);
@@ -312,6 +330,16 @@ export function BotsSettings() {
           environmentId={memoryTarget.environmentId}
           projectId={memoryTarget.bot.projectId}
           projectTitle={memoryTarget.bot.title}
+        />
+      ) : null}
+
+      {editTarget !== null ? (
+        <EditBotDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditTarget(null);
+          }}
+          entry={editTarget}
         />
       ) : null}
 

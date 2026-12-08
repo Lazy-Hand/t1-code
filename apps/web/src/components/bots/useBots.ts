@@ -15,8 +15,10 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
 import { useProjects, useServerConfigs } from "~/state/entities";
 import { useConnectedEnvironmentIds, useEnvironments } from "~/state/environments";
+import { projectEnvironment } from "~/state/projects";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 export function formatFailureMessage(error: unknown): string {
@@ -71,7 +73,12 @@ export function useBotSummaries() {
 
   const capableEnvKey = capableEnvironmentIds.join(",");
   const botProjectsKey = botProjects
-    .map((project) => `${project.environmentId}:${project.id}:${project.title}`)
+    .map(
+      (project) =>
+        `${project.environmentId}:${project.id}:${project.title}:${
+          project.projectIcon == null ? "" : JSON.stringify(project.projectIcon)
+        }`,
+    )
     .join(",");
   const fetchKey = `${capableEnvKey}|${botProjectsKey}`;
 
@@ -125,6 +132,7 @@ export function useBotCommands() {
     reportFailure: false,
   });
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot, { reportFailure: false });
+  const updateBot = useOrchestrationCommand(projectEnvironment.update, { reportFailure: false });
 
   const openThread = (environmentId: EnvironmentId, threadId: ThreadId) => {
     void navigate({
@@ -164,6 +172,7 @@ export function useBotCommands() {
     ensureBotHomeChat,
     consolidateBotMemory,
     deleteBot,
+    updateBot,
     openThread,
     openBotHomeChat,
   };
