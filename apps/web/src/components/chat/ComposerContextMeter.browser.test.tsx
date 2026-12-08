@@ -92,3 +92,19 @@ it("falls back to the reported counters when the provider has no breakdown", asy
     .toBeVisible();
   await expect.element(page.getByText("System prompt")).not.toBeInTheDocument();
 });
+
+it("renders the popover in the language on screen", async () => {
+  await using screen = await render(<Meter breakdown={reportedBreakdown} />, {
+    router: false,
+    locale: "zh",
+  }); // no routes involved
+
+  await userEvent.click(screen.getByRole("button", { name: "上下文：已使用 38%" }));
+
+  await expect.element(page.getByText("上下文窗口")).toBeVisible();
+  await expect.element(page.getByText("系统提示词")).toBeVisible();
+  await expect.element(page.getByText("工具定义")).toBeVisible();
+  await expect.element(page.getByText("14 个工具")).toBeVisible();
+  await expect.element(page.getByText("剩余 124k")).toBeVisible();
+  await expect.element(page.getByText("达到 85% 时自动压缩")).toBeVisible();
+});
