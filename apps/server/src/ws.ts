@@ -84,6 +84,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
+  OrchestrationV2GetThreadContextUsageError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ThreadLaunchError,
   type OrchestrationProjectShell,
@@ -2808,6 +2809,16 @@ export const layerWsRpc = (
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
                   message: "Failed to load thread titles",
+                  cause,
+                }),
+            ),
+          ),
+        [ORCHESTRATION_V2_WS_METHODS.getThreadContextUsage]: (input) =>
+          threadManagement.getThreadContextUsage(input).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2GetThreadContextUsageError({
+                  message: "Failed to load context usage",
                   cause,
                 }),
             ),

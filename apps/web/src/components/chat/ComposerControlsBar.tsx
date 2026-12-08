@@ -2,9 +2,12 @@ import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
+import { useState } from "react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerContextMeter, type LiveTokenUsage } from "./ComposerContextMeter";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -18,12 +21,17 @@ import {
   type ProviderInstanceId,
   type RuntimeMode,
   type ServerProvider,
+  type ThreadId,
 } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
+import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
+import { getDisplayModelName } from "./providerIconUtils";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useEnvironmentQuery } from "../../state/query";
 import {
   ComposerEffortColumn,
   ComposerPickerFooter,
@@ -76,6 +84,11 @@ export function ComposerControlsBar(props: {
   selectedModelSelection: ModelSelection;
   onProviderModelSelect: ChatComposerProps["onProviderModelSelect"];
   activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
+  contextWindow: ContextWindowSnapshot | null;
+  /** The conversation whose live session reports the breakdown; null for a draft. */
+  contextThreadId: ThreadId | null;
+  /** The conversation's latest usage, so the ring can show the generation speed. */
+  liveUsage: LiveTokenUsage | null;
   selectedModelForPickerWithCustomFallback: string;
   lockedProvider: ChatComposerProps["lockedProvider"];
   lockedContinuationGroupKey: string | null;
@@ -120,6 +133,9 @@ export function ComposerControlsBar(props: {
     selectedModelSelection,
     onProviderModelSelect,
     activeThreadModelSelection,
+    contextWindow,
+    contextThreadId,
+    liveUsage,
     selectedModelForPickerWithCustomFallback,
     lockedProvider,
     lockedContinuationGroupKey,
@@ -183,6 +199,31 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
+  const [contextMeterOpen, setContextMeterOpen] = useState(false);
+  const contextUsage = useEnvironmentQuery(
+    contextMeterOpen && contextThreadId !== null
+      ? orchestrationEnvironment.threadContextUsage({
+          environmentId,
+          input: { threadId: contextThreadId },
+        })
+      : null,
+  );
+  const contextPickerInstanceId = providerCatalogPending
+    ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
+    : selectedInstanceId;
+  const contextPickerModel = providerCatalogPending
+    ? (activeThreadModelSelection?.model ?? selectedModelForPickerWithCustomFallback)
+    : selectedModelForPickerWithCustomFallback;
+  const contextModelEntry =
+    providerInstanceEntries.find((entry) => entry.instanceId === contextPickerInstanceId) ?? null;
+  const contextModelOption = resolveModelPickerSelectedModel({
+    driverKind: contextModelEntry?.driverKind,
+    model: contextPickerModel,
+    options: modelOptionsByInstance.get(contextPickerInstanceId) ?? [],
+  });
+  const contextModelLabel = contextModelOption
+    ? getDisplayModelName(contextModelOption)
+    : contextPickerModel;
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -266,6 +307,18 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+
+      {contextWindow !== null ? (
+        <ComposerContextMeter
+          usage={contextWindow}
+          modelLabel={contextModelLabel}
+          breakdown={contextUsage.data}
+          liveUsage={liveUsage}
+          open={contextMeterOpen}
+          onOpenChange={setContextMeterOpen}
+          size={controlSize}
+        />
+      ) : null}
 
       <>
         {restingBlockDefs.map((def, index) => {
