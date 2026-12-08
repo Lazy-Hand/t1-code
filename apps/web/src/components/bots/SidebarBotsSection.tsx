@@ -132,7 +132,7 @@ export function SidebarBotsSection() {
                 aria-label={gt`Open bots`}
                 onClick={() => {
                   if (isMobile) setOpenMobile(false);
-                  void navigate({ to: "/bots" });
+                  void navigate({ to: "/settings/bots" });
                 }}
               />
             }
@@ -312,7 +312,6 @@ export function SidebarBotsSection() {
           environmentId={memoryTarget.environmentId}
           projectId={memoryTarget.id}
           projectTitle={memoryTarget.title}
-          workspaceRoot={memoryTarget.workspaceRoot}
         />
       ) : null}
     </div>

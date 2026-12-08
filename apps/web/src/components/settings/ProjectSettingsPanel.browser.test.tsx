@@ -511,6 +511,27 @@ describe("project settings permissions", () => {
 });
 
 describe("project settings scope", () => {
+  it("leaves bot workspaces out of the projects you can manage", async () => {
+    setup();
+    const [first] = state.projects;
+    state.projects = [
+      ...state.projects,
+      {
+        ...first!,
+        id: ProjectId.make("project-bot"),
+        title: "专属助手",
+        workspaceRoot: "/work/bots/helper",
+        repositoryIdentity: null,
+        isBot: true,
+      },
+    ];
+
+    await using _screen = await mountSettings({});
+
+    await expect.element(page.getByRole("button", { name: /^Shared repo/ })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^专属助手/ })).not.toBeInTheDocument();
+  });
+
   it("lists only the selected environment's projects and keeps it when one is opened", async () => {
     setup();
     const [primaryProject, remoteProject] = state.projects;

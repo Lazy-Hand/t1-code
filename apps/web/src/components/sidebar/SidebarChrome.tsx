@@ -265,7 +265,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
   const handleBotsClick = () => {
     closeMobileSidebar();
-    void navigate({ to: "/bots" });
+    void navigate({ to: "/settings/bots" });
   };
 
   const handleUsageClick = () => {

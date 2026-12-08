@@ -1942,7 +1942,7 @@ function OpenCommandPaletteDialog(props: {
       title: gt`Open bots`,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/bots" });
+        await navigate({ to: "/settings/bots" });
       },
     },
     {
@@ -1952,7 +1952,7 @@ function OpenCommandPaletteDialog(props: {
       title: gt`New bot`,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/bots", search: { new: true } });
+        await navigate({ to: "/settings/bots", search: { new: true } });
       },
     },
   );

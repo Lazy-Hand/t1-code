@@ -455,7 +455,6 @@ export const ChatHeader = memo(function ChatHeader({
           environmentId={activeProject.environmentId}
           projectId={activeProject.id}
           projectTitle={activeProject.title}
-          workspaceRoot={activeProject.workspaceRoot}
         />
       ) : null}
     </div>

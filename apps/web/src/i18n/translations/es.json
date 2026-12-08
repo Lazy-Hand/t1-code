@@ -9366,7 +9366,6 @@
   "f9b7998105ccd360": "No se pudo iniciar la consolidación de memoria",
   "c3f88f524b3248ce": "Memoria del bot",
   "fa49e3b8adc068fc": "Recargar archivos del bot",
-  "18cbbfcdac8c0c40": "Configuración del bot",
   "6707dcb21c00c806": "Una frase que describa el rol de este bot",
   "3c5d109d7bd52199": "Contenido de SOUL.md",
   "9e7bff8cddccc6ba": "Contenido de MEMORY.md",
@@ -9379,52 +9378,6 @@
   "e489083d2cdfcf12": "Consolidar memoria",
   "e27b2867e935412a": "Cerrar",
   "77c576ebabb7b2e6": "Guardar",
-  "5abe2b44eb057780": "Bot eliminado",
-  "897448fff5f2b568": "No se pudo eliminar el bot",
-  "2f885166e1679d00": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nota archivada"],
-        "other": [["count"], " notas archivadas"]
-      }
-    ]
-  ],
-  "b1152e77e67cb38d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repositorio"],
-        "other": [["count"], " repositorios"]
-      }
-    ]
-  ],
-  "b78f6d558c9a5cbc": ["Configuración del proyecto para ", ["bot"]],
-  "4a4cfc56d55bf80f": ["Eliminar ", ["bot"]],
-  "4e8dace9af66d503": "Ruta de navegación de bots",
-  "0e056300c0575b7e": "Actualizar bots",
-  "e884af5facb799d1": "Sin descripción de propósito.",
-  "e8c572548228a2d1": "Chat principal",
-  "8cf96995249f0f50": "Personalidad y memoria",
-  "9a11033f47fe373c": "Consolidar",
-  "b6363a52eb8619d8": "Bots",
-  "15803be23a4fc975": "Nuevo bot",
-  "d2907304aa2fcb0b": "Roles persistentes con personalidades SOUL.md y conocimiento MEMORY.md respaldados por Git, inyectados automáticamente entre sesiones y modelos.",
-  "fead2da31d774527": "Aún no hay bots",
-  "0a04271cddad065f": "Crea un bot para darle a un asistente un rol duradero, memoria a largo plazo y un chat principal dedicado.",
-  "5c46a49040e096a0": [
-    "¿Eliminar ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "6499f5ef2e0398df": "Esto elimina el proyecto del bot y sus hilos de T3 Code. Opcionalmente, también puedes eliminar su carpeta de trabajo Markdown del disco.",
-  "9308f0a107e9e65d": "Eliminar también los archivos del bot en el disco",
-  "2355f2efe1721d33": "Eliminar bot",
   "bc4d9505b7217c54": "General",
   "a64342526ae051f7": "Colaborador personal con notas y contexto persistentes.",
   "74d3c5a06c16955b": "Arquitecto",
@@ -9446,6 +9399,7 @@
   "2c2b437431e4cd1d": "No hay proveedores disponibles",
   "3723f640c9961143": "Usa el modelo predeterminado del entorno a menos que se sobrescriba.",
   "74bb2b12ba1aa98e": "Se guarda como el modelo predeterminado para este bot.",
+  "15803be23a4fc975": "Nuevo bot",
   "70727bc4157ed560": "Crea un rol persistente con su propio espacio de trabajo, personalidad SOUL.md y memoria entre sesiones.",
   "cc5d2f5ce8ee576e": "Entorno",
   "8be13b1a9a730870": "Plantilla",
@@ -16192,6 +16146,47 @@
   "3943d8479dc44551": "Consulta el estado de energía del host cuando no hay ningún cliente activo en primer plano.",
   "d13f97c11d2f322b": "Restablecer todo",
   "cc310b2ec0179edf": "Configurar la actividad en segundo plano",
+  "5abe2b44eb057780": "Bot eliminado",
+  "897448fff5f2b568": "No se pudo eliminar el bot",
+  "2f885166e1679d00": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nota archivada"],
+        "other": [["count"], " notas archivadas"]
+      }
+    ]
+  ],
+  "b1152e77e67cb38d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repositorio"],
+        "other": [["count"], " repositorios"]
+      }
+    ]
+  ],
+  "4a4cfc56d55bf80f": ["Eliminar ", ["bot"]],
+  "e884af5facb799d1": "Sin descripción de propósito.",
+  "e8c572548228a2d1": "Chat principal",
+  "8cf96995249f0f50": "Personalidad y memoria",
+  "9a11033f47fe373c": "Consolidar",
+  "d2907304aa2fcb0b": "Roles persistentes con personalidades SOUL.md y conocimiento MEMORY.md respaldados por Git, inyectados automáticamente entre sesiones y modelos.",
+  "fead2da31d774527": "Aún no hay bots",
+  "0a04271cddad065f": "Crea un bot para darle a un asistente un rol duradero, memoria a largo plazo y un chat principal dedicado.",
+  "5c46a49040e096a0": [
+    "¿Eliminar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "6499f5ef2e0398df": "Esto elimina el proyecto del bot y sus hilos de T3 Code. Opcionalmente, también puedes eliminar su carpeta de trabajo Markdown del disco.",
+  "9308f0a107e9e65d": "Eliminar también los archivos del bot en el disco",
+  "2355f2efe1721d33": "Eliminar bot",
   "f9808ed6776e5b04": "Prefijo fijo",
   "902116e86a4329e5": "Prefijo semántico",
   "696d4f99ef8a6902": "Instrucciones personalizadas",

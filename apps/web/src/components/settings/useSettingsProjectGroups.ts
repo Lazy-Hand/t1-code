@@ -5,6 +5,8 @@ import { useProjects } from "../../state/entities";
 
 export function useSettingsProjectGroups() {
   const projects = useProjects();
+  // Bot workspaces are projects on the server, but they are managed from Settings > Bots.
+  const listedProjects = projects.filter((project) => project.isBot !== true);
   // Avoid object selector identities that rebuild groups and every settings row on each write.
   const sidebarProjectGroupingMode = useClientSettings(
     (settings) => settings.sidebarProjectGroupingMode,
@@ -16,7 +18,7 @@ export function useSettingsProjectGroups() {
   const { environments } = useEnvironments();
   const labels = new Map(environments.map((entry) => [entry.environmentId, entry.label]));
   return buildSidebarProjectSnapshots({
-    projects,
+    projects: listedProjects,
     settings: { sidebarProjectGroupingMode, sidebarProjectGroupingOverrides },
     primaryEnvironmentId,
     resolveEnvironmentLabel: (id) => labels.get(id) ?? null,

@@ -9428,7 +9428,6 @@
   "f9b7998105ccd360": "Impossible de démarrer la consolidation de la mémoire",
   "c3f88f524b3248ce": "Mémoire du bot",
   "fa49e3b8adc068fc": "Recharger les fichiers du bot",
-  "18cbbfcdac8c0c40": "Paramètres du bot",
   "6707dcb21c00c806": "Une phrase décrivant le rôle de ce bot",
   "3c5d109d7bd52199": "Contenu de SOUL.md",
   "9e7bff8cddccc6ba": "Contenu de MEMORY.md",
@@ -9441,52 +9440,6 @@
   "e489083d2cdfcf12": "Consolider la mémoire",
   "e27b2867e935412a": "Fermer",
   "77c576ebabb7b2e6": "Enregistrer",
-  "5abe2b44eb057780": "Bot supprimé",
-  "897448fff5f2b568": "Impossible de supprimer le bot",
-  "2f885166e1679d00": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " note archivée"],
-        "other": [["count"], " notes archivées"]
-      }
-    ]
-  ],
-  "b1152e77e67cb38d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " dépôt"],
-        "other": [["count"], " dépôts"]
-      }
-    ]
-  ],
-  "b78f6d558c9a5cbc": ["Paramètres du projet pour ", ["bot"]],
-  "4a4cfc56d55bf80f": ["Supprimer ", ["bot"]],
-  "4e8dace9af66d503": "Fil d’Ariane des bots",
-  "0e056300c0575b7e": "Actualiser les bots",
-  "e884af5facb799d1": "Aucune description de rôle définie.",
-  "e8c572548228a2d1": "Discussion principale",
-  "8cf96995249f0f50": "Persona et mémoire",
-  "9a11033f47fe373c": "Consolider",
-  "b6363a52eb8619d8": "Bots",
-  "15803be23a4fc975": "Nouveau bot",
-  "d2907304aa2fcb0b": "Des rôles persistants avec des personas SOUL.md et une base de connaissances MEMORY.md versionnées sous Git, injectés automatiquement entre les sessions et les modèles.",
-  "fead2da31d774527": "Aucun bot pour l’instant",
-  "0a04271cddad065f": "Créez un bot pour donner à un assistant un rôle durable, une mémoire à long terme et une discussion principale dédiée.",
-  "5c46a49040e096a0": [
-    "Supprimer ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ?"
-  ],
-  "6499f5ef2e0398df": "Cela supprime le projet du bot et ses fils de T3 Code. Vous pouvez également supprimer son dossier d’espace de travail Markdown du disque.",
-  "9308f0a107e9e65d": "Supprimer également les fichiers du bot sur le disque",
-  "2355f2efe1721d33": "Supprimer le bot",
   "bc4d9505b7217c54": "Général",
   "a64342526ae051f7": "Collaborateur personnel avec notes et contexte persistants.",
   "74d3c5a06c16955b": "Architecte",
@@ -9508,6 +9461,7 @@
   "2c2b437431e4cd1d": "Aucun fournisseur disponible",
   "3723f640c9961143": "Utilise le modèle par défaut de l’environnement sauf s’il est remplacé.",
   "74bb2b12ba1aa98e": "Enregistré comme modèle par défaut pour ce bot.",
+  "15803be23a4fc975": "Nouveau bot",
   "70727bc4157ed560": "Créez un rôle persistant avec son propre espace de travail, son persona SOUL.md et sa mémoire inter-sessions.",
   "cc5d2f5ce8ee576e": "Environnement",
   "8be13b1a9a730870": "Modèle",
@@ -16272,6 +16226,47 @@
   "3943d8479dc44551": "Interroger l’état d’alimentation de l’hôte quand aucun client n’est au premier plan.",
   "d13f97c11d2f322b": "Tout réinitialiser",
   "cc310b2ec0179edf": "Configurer l’activité en arrière-plan",
+  "5abe2b44eb057780": "Bot supprimé",
+  "897448fff5f2b568": "Impossible de supprimer le bot",
+  "2f885166e1679d00": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " note archivée"],
+        "other": [["count"], " notes archivées"]
+      }
+    ]
+  ],
+  "b1152e77e67cb38d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " dépôt"],
+        "other": [["count"], " dépôts"]
+      }
+    ]
+  ],
+  "4a4cfc56d55bf80f": ["Supprimer ", ["bot"]],
+  "e884af5facb799d1": "Aucune description de rôle définie.",
+  "e8c572548228a2d1": "Discussion principale",
+  "8cf96995249f0f50": "Persona et mémoire",
+  "9a11033f47fe373c": "Consolider",
+  "d2907304aa2fcb0b": "Des rôles persistants avec des personas SOUL.md et une base de connaissances MEMORY.md versionnées sous Git, injectés automatiquement entre les sessions et les modèles.",
+  "fead2da31d774527": "Aucun bot pour l’instant",
+  "0a04271cddad065f": "Créez un bot pour donner à un assistant un rôle durable, une mémoire à long terme et une discussion principale dédiée.",
+  "5c46a49040e096a0": [
+    "Supprimer ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ?"
+  ],
+  "6499f5ef2e0398df": "Cela supprime le projet du bot et ses fils de T3 Code. Vous pouvez également supprimer son dossier d’espace de travail Markdown du disque.",
+  "9308f0a107e9e65d": "Supprimer également les fichiers du bot sur le disque",
+  "2355f2efe1721d33": "Supprimer le bot",
   "f9808ed6776e5b04": "Préfixe fixe",
   "902116e86a4329e5": "Préfixe sémantique",
   "696d4f99ef8a6902": "Instructions personnalisées",

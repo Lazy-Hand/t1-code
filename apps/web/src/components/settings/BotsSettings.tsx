@@ -2,21 +2,29 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT, Var } from "gt-react";
-import { BotIcon, BrainIcon, MessageSquareIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { msg, part, plural, T, useGT, Var } from "gt-react";
+import {
+  BotIcon,
+  BrainIcon,
+  LayersIcon,
+  MessageSquareIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { BotMemoryDrawer } from "~/components/bots/BotMemoryDrawer";
 import { CreateBotDialog } from "~/components/bots/CreateBotDialog";
 import {
+  formatByteCount,
   formatFailureMessage,
-  useBotCapableEnvironmentIds,
   useBotCommands,
-  useBotProjects,
+  useBotSummaries,
+  type ScopedBotSummary,
 } from "~/components/bots/useBots";
 import {
   AlertDialog,
@@ -32,51 +40,93 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { SettingsRow, SettingsSection, SettingsPageContainer } from "./settingsLayout";
 
 function BotSettingsRow(props: {
-  readonly bot: EnvironmentProject;
-  readonly environmentLabel: string | null;
+  readonly entry: ScopedBotSummary;
   readonly showEnvironment: boolean;
+  readonly consolidating: boolean;
+  readonly onOpenHomeChat: () => void;
   readonly onOpenMemory: () => void;
+  readonly onConsolidate: () => void;
   readonly onRequestDelete: () => void;
 }) {
   const gt = useGT();
-  const { bot } = props;
-  const canDelete = useAtomValue(serverEnvironment.deleteBot.permissionAtom(bot.environmentId));
-  const { openBotHomeChat } = useBotCommands();
+  const { bot, environmentId, environmentLabel } = props.entry;
+  const canConsolidate = useAtomValue(
+    serverEnvironment.consolidateBotMemory.permissionAtom(environmentId),
+  );
+  const canDelete = useAtomValue(serverEnvironment.deleteBot.permissionAtom(environmentId));
+  const projectLike = {
+    environmentId,
+    id: bot.projectId,
+    workspaceRoot: bot.workspaceRoot,
+    title: bot.title,
+    faviconPath: null,
+    projectIcon: bot.projectIcon,
+  };
 
   return (
     <SettingsRow
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <ProjectFavicon project={bot} fallbackIcon={BotIcon} className="size-4 shrink-0" />
+          <ProjectFavicon
+            project={projectLike}
+            fallbackIcon={BotIcon}
+            className="size-4 shrink-0"
+          />
           <span className="truncate">{bot.title}</span>
         </span>
       }
-      description={
-        props.showEnvironment && props.environmentLabel !== null
-          ? props.environmentLabel
-          : undefined
+      description={bot.purpose.length > 0 ? bot.purpose : <T>No purpose description set.</T>}
+      status={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {props.showEnvironment ? <span>{environmentLabel}</span> : null}
+          <span>{`SOUL ${formatByteCount(bot.soulBytes)}`}</span>
+          <span>{`MEMORY ${formatByteCount(bot.memoryBytes)}`}</span>
+          <span>
+            {gt`${plural(
+              { count: bot.memoryFileCount },
+              {
+                one: part`${{ count: bot.memoryFileCount }} archive note`,
+                other: part`${{ count: bot.memoryFileCount }} archive notes`,
+              },
+            )}`}
+          </span>
+          {bot.trackedFolderCount > 0 ? (
+            <span>
+              {gt`${plural(
+                { count: bot.trackedFolderCount },
+                {
+                  one: part`${{ count: bot.trackedFolderCount }} repo`,
+                  other: part`${{ count: bot.trackedFolderCount }} repos`,
+                },
+              )}`}
+            </span>
+          ) : null}
+        </span>
       }
       control={
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            onClick={() =>
-              void openBotHomeChat({ environmentId: bot.environmentId, projectId: bot.id })
-            }
-          >
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <Button type="button" size="xs" variant="secondary" onClick={props.onOpenHomeChat}>
             <MessageSquareIcon />
             <T>Home chat</T>
           </Button>
           <Button type="button" size="xs" variant="outline" onClick={props.onOpenMemory}>
             <BrainIcon />
             <T>Persona & memory</T>
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={!canConsolidate || props.consolidating}
+            onClick={props.onConsolidate}
+          >
+            {props.consolidating ? <Spinner /> : <LayersIcon />}
+            <T>Consolidate</T>
           </Button>
           <Button
             type="button"
@@ -96,40 +146,60 @@ function BotSettingsRow(props: {
 
 export function BotsSettings() {
   const gt = useGT();
-  const bots = useBotProjects();
-  const capableEnvIds = useBotCapableEnvironmentIds();
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/_chat/settings/bots" });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const { environments } = useEnvironments();
-  const { deleteBot } = useBotCommands();
+  const { capableEnvironmentIds, entries, loading } = useBotSummaries();
+  const { openBotHomeChat, consolidateBotMemory, deleteBot, openThread } = useBotCommands();
 
   const defaultBotEnvId =
-    (primaryEnvironmentId && capableEnvIds.includes(primaryEnvironmentId)
+    (primaryEnvironmentId && capableEnvironmentIds.includes(primaryEnvironmentId)
       ? primaryEnvironmentId
-      : capableEnvIds[0]) ?? null;
+      : capableEnvironmentIds[0]) ?? null;
   const canCreate = useAtomValue(serverEnvironment.createBot.permissionAtom(defaultBotEnvId));
-  const environmentLabelById = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label] as const),
-  );
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [memoryTarget, setMemoryTarget] = useState<EnvironmentProject | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<EnvironmentProject | null>(null);
+  const createDialogOpen = createOpen || search.new === true;
+  const [memoryTarget, setMemoryTarget] = useState<ScopedBotSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ScopedBotSummary | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [consolidatingKey, setConsolidatingKey] = useState<string | null>(null);
+
+  const handleConsolidate = async (entry: ScopedBotSummary) => {
+    const key = `${entry.environmentId}:${entry.bot.projectId}`;
+    setConsolidatingKey(key);
+    const result = await consolidateBotMemory({
+      environmentId: entry.environmentId,
+      input: { projectId: entry.bot.projectId },
+    });
+    setConsolidatingKey(null);
+    if (AsyncResult.isSuccess(result)) {
+      openThread(entry.environmentId, result.value.threadId);
+      return;
+    }
+    if (!isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not start memory consolidation")),
+        description: formatFailureMessage(squashAtomCommandFailure(result)),
+      });
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (deleteTarget === null || deleting) return;
     setDeleting(true);
     const result = await deleteBot({
       environmentId: deleteTarget.environmentId,
-      input: { projectId: deleteTarget.id, deleteFiles },
+      input: { projectId: deleteTarget.bot.projectId, deleteFiles },
     });
     setDeleting(false);
     if (AsyncResult.isSuccess(result)) {
       toastManager.add({
         type: "success",
         title: m(msg("Bot removed")),
-        description: deleteTarget.title,
+        description: deleteTarget.bot.title,
       });
       setDeleteTarget(null);
       setDeleteFiles(false);
@@ -159,7 +229,7 @@ export function BotsSettings() {
           <Button
             type="button"
             size="sm"
-            disabled={!canCreate || capableEnvIds.length === 0}
+            disabled={!canCreate || capableEnvironmentIds.length === 0}
             onClick={() => setCreateOpen(true)}
           >
             <PlusIcon />
@@ -167,7 +237,11 @@ export function BotsSettings() {
           </Button>
         }
       >
-        {bots.length === 0 ? (
+        {loading && entries.length === 0 ? (
+          <div className="flex items-center justify-center py-10">
+            <Spinner />
+          </div>
+        ) : entries.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-3 py-10 text-center">
             <BotIcon className="size-6 text-muted-foreground" />
             <div className="space-y-1">
@@ -184,7 +258,7 @@ export function BotsSettings() {
             <Button
               type="button"
               size="sm"
-              disabled={!canCreate || capableEnvIds.length === 0}
+              disabled={!canCreate || capableEnvironmentIds.length === 0}
               onClick={() => setCreateOpen(true)}
             >
               <PlusIcon />
@@ -192,23 +266,42 @@ export function BotsSettings() {
             </Button>
           </div>
         ) : (
-          bots.map((bot) => (
+          entries.map((entry) => (
             <BotSettingsRow
-              key={`${bot.environmentId}:${bot.id}`}
-              bot={bot}
-              environmentLabel={environmentLabelById.get(bot.environmentId) ?? null}
-              showEnvironment={capableEnvIds.length > 1}
-              onOpenMemory={() => setMemoryTarget(bot)}
+              key={`${entry.environmentId}:${entry.bot.projectId}`}
+              entry={entry}
+              showEnvironment={capableEnvironmentIds.length > 1}
+              consolidating={consolidatingKey === `${entry.environmentId}:${entry.bot.projectId}`}
+              onOpenHomeChat={() =>
+                void openBotHomeChat({
+                  environmentId: entry.environmentId,
+                  projectId: entry.bot.projectId,
+                })
+              }
+              onOpenMemory={() => setMemoryTarget(entry)}
+              onConsolidate={() => void handleConsolidate(entry)}
               onRequestDelete={() => {
                 setDeleteFiles(false);
-                setDeleteTarget(bot);
+                setDeleteTarget(entry);
               }}
             />
           ))
         )}
       </SettingsSection>
 
-      <CreateBotDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateBotDialog
+        open={createDialogOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open && search.new) {
+            void navigate({
+              to: "/settings/bots",
+              search: ({ new: _closed, ...rest }) => rest,
+              replace: true,
+            });
+          }
+        }}
+      />
 
       {memoryTarget !== null ? (
         <BotMemoryDrawer
@@ -217,9 +310,8 @@ export function BotsSettings() {
             if (!open) setMemoryTarget(null);
           }}
           environmentId={memoryTarget.environmentId}
-          projectId={memoryTarget.id}
-          projectTitle={memoryTarget.title}
-          workspaceRoot={memoryTarget.workspaceRoot}
+          projectId={memoryTarget.bot.projectId}
+          projectTitle={memoryTarget.bot.title}
         />
       ) : null}
 
@@ -236,7 +328,7 @@ export function BotsSettings() {
           <AlertDialogHeader>
             <AlertDialogTitle>
               <T>
-                Delete <Var>{deleteTarget?.title ?? ""}</Var>?
+                Delete <Var>{deleteTarget?.bot.title ?? ""}</Var>?
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>

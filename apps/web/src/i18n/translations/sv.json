@@ -9322,7 +9322,6 @@
   "f9b7998105ccd360": "Kunde inte starta minneskonsolidering",
   "c3f88f524b3248ce": "Botminne",
   "fa49e3b8adc068fc": "Ladda om botfiler",
-  "18cbbfcdac8c0c40": "Botinställningar",
   "6707dcb21c00c806": "En mening som beskriver den här botens roll",
   "3c5d109d7bd52199": "Innehåll i SOUL.md",
   "9e7bff8cddccc6ba": "Innehåll i MEMORY.md",
@@ -9335,52 +9334,6 @@
   "e489083d2cdfcf12": "Konsolidera minne",
   "e27b2867e935412a": "Stäng",
   "77c576ebabb7b2e6": "Spara",
-  "5abe2b44eb057780": "Bot borttagen",
-  "897448fff5f2b568": "Kunde inte ta bort bot",
-  "2f885166e1679d00": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " arkivanteckning"],
-        "other": [["count"], " arkivanteckningar"]
-      }
-    ]
-  ],
-  "b1152e77e67cb38d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repo"],
-        "other": [["count"], " repon"]
-      }
-    ]
-  ],
-  "b78f6d558c9a5cbc": ["Projektinställningar för ", ["bot"]],
-  "4a4cfc56d55bf80f": ["Ta bort ", ["bot"]],
-  "4e8dace9af66d503": "Sökväg för botar",
-  "0e056300c0575b7e": "Uppdatera botar",
-  "e884af5facb799d1": "Ingen syftesbeskrivning angiven.",
-  "e8c572548228a2d1": "Startchatt",
-  "8cf96995249f0f50": "Persona & minne",
-  "9a11033f47fe373c": "Konsolidera",
-  "b6363a52eb8619d8": "Botar",
-  "15803be23a4fc975": "Ny bot",
-  "d2907304aa2fcb0b": "Beständiga roller med Git-hanterade SOUL.md-personas och MEMORY.md-kunskap som injiceras automatiskt mellan sessioner och modeller.",
-  "fead2da31d774527": "Inga botar än",
-  "0a04271cddad065f": "Skapa en bot för att ge en assistent en beständig roll, långtidsminne och en dedikerad startchatt.",
-  "5c46a49040e096a0": [
-    "Ta bort ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "6499f5ef2e0398df": "Detta tar bort botprojektet och dess trådar från T3 Code. Du kan också välja att ta bort dess Markdown-arbetsmapp från disken.",
-  "9308f0a107e9e65d": "Ta även bort botfiler på disken",
-  "2355f2efe1721d33": "Ta bort bot",
   "bc4d9505b7217c54": "Allmänt",
   "a64342526ae051f7": "Personlig medarbetare med beständiga anteckningar och kontext.",
   "74d3c5a06c16955b": "Arkitekt",
@@ -9402,6 +9355,7 @@
   "2c2b437431e4cd1d": "Inga leverantörer tillgängliga",
   "3723f640c9961143": "Använder miljöns standardmodell om inget annat anges.",
   "74bb2b12ba1aa98e": "Sparas som standardmodell för den här boten.",
+  "15803be23a4fc975": "Ny bot",
   "70727bc4157ed560": "Skapa en beständig roll med egen arbetsyta, SOUL.md-persona och minne över sessioner.",
   "cc5d2f5ce8ee576e": "Miljö",
   "8be13b1a9a730870": "Mall",
@@ -16117,6 +16071,47 @@
   "3943d8479dc44551": "Kontrollera värdens strömstatus när ingen klient i förgrunden är aktiv.",
   "d13f97c11d2f322b": "Återställ alla",
   "cc310b2ec0179edf": "Konfigurera bakgrundsaktivitet",
+  "5abe2b44eb057780": "Bot borttagen",
+  "897448fff5f2b568": "Kunde inte ta bort bot",
+  "2f885166e1679d00": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " arkivanteckning"],
+        "other": [["count"], " arkivanteckningar"]
+      }
+    ]
+  ],
+  "b1152e77e67cb38d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repo"],
+        "other": [["count"], " repon"]
+      }
+    ]
+  ],
+  "4a4cfc56d55bf80f": ["Ta bort ", ["bot"]],
+  "e884af5facb799d1": "Ingen syftesbeskrivning angiven.",
+  "e8c572548228a2d1": "Startchatt",
+  "8cf96995249f0f50": "Persona & minne",
+  "9a11033f47fe373c": "Konsolidera",
+  "d2907304aa2fcb0b": "Beständiga roller med Git-hanterade SOUL.md-personas och MEMORY.md-kunskap som injiceras automatiskt mellan sessioner och modeller.",
+  "fead2da31d774527": "Inga botar än",
+  "0a04271cddad065f": "Skapa en bot för att ge en assistent en beständig roll, långtidsminne och en dedikerad startchatt.",
+  "5c46a49040e096a0": [
+    "Ta bort ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "6499f5ef2e0398df": "Detta tar bort botprojektet och dess trådar från T3 Code. Du kan också välja att ta bort dess Markdown-arbetsmapp från disken.",
+  "9308f0a107e9e65d": "Ta även bort botfiler på disken",
+  "2355f2efe1721d33": "Ta bort bot",
   "f9808ed6776e5b04": "Statiskt prefix",
   "902116e86a4329e5": "Semantiskt prefix",
   "696d4f99ef8a6902": "Anpassade instruktioner",
