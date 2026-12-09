@@ -132,7 +132,17 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** Bot workspaces must not reach project surfaces: no project settings, no moving, no promoting. */
+  readonly isBotWorkspace?: boolean;
+  /**
+   * Bot chats keep a short menu: pin, archive and delete, plus rename for everything but the
+   * bot's home chat, whose title the bot owns. A function defers the answer until the caller
+   * knows it.
+   */
+  readonly botChatKind?: BotChatMenuKind | (() => BotChatMenuKind) | undefined;
 }
+
+export type BotChatMenuKind = "home" | "session";
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
@@ -174,7 +184,80 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+  const botChatKind =
+    typeof state.botChatKind === "function" ? state.botChatKind() : state.botChatKind;
+  return gateByOperate(
+    botChatKind === undefined
+      ? buildFullThreadActionMenuItems(state, resolve)
+      : buildBotChatActionMenuItems(state, botChatKind, resolve),
+    state,
+  );
+}
+
+function gateByOperate(
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  state: ThreadActionMenuState,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return state.canOperate
+    ? items
+    : items.map((item) =>
+        threadActionRequiresOperate(item.id) &&
+        !(state.canTriage === true && isThreadTriageAction(item.id))
+          ? {
+              ...item,
+              disabled: true,
+              ...(item.children
+                ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
+                : {}),
+            }
+          : item,
+      );
+}
+
+function buildBotChatActionMenuItems(
+  state: ThreadActionMenuState,
+  kind: BotChatMenuKind,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    ...(state.supports.pinning
+      ? [
+          state.isPinned
+            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
+            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+        ]
+      : []),
+    ...(kind === "home"
+      ? []
+      : [
+          {
+            id: "rename" as const,
+            label: resolve(msg("Rename thread")),
+            icon: "pencil",
+            disabled: state.canRename === false,
+          },
+        ]),
+    {
+      id: "archive",
+      label: resolve(msg("Archive thread")),
+      icon: "archive",
+      disabled: state.isRunning,
+      separatorBefore: true,
+    },
+    {
+      id: "delete",
+      label: resolve(msg({ context: "verb, delete the thread" })`Delete`),
+      destructive: true,
+      icon: "trash",
+    },
+  ];
+}
+
+function buildFullThreadActionMenuItems(
+  state: ThreadActionMenuState,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
@@ -254,7 +337,7 @@ export function buildThreadActionMenuItems(
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
       : []),
-    ...(state.canMoveWorkspace
+    ...(state.canMoveWorkspace && state.isBotWorkspace !== true
       ? [
           {
             id: "move-workspace" as const,
@@ -275,7 +358,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.projectFilter
+    ...(state.projectFilter && state.isBotWorkspace !== true
       ? [
           {
             id: "filter-by-project" as const,
@@ -286,7 +369,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.canTurnIntoProject
+    ...(state.canTurnIntoProject && state.isBotWorkspace !== true
       ? [
           {
             id: "turn-into-project" as const,
@@ -345,7 +428,15 @@ export function buildThreadActionMenuItems(
         { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
       ],
     },
-    { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
+    ...(state.isBotWorkspace === true
+      ? []
+      : [
+          {
+            id: "project-settings" as const,
+            label: resolve(msg("Project settings")),
+            icon: "settings",
+          },
+        ]),
     {
       id: "archive",
       label: resolve(msg("Archive thread")),
@@ -360,18 +451,4 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
-  return state.canOperate
-    ? items
-    : items.map((item) =>
-        threadActionRequiresOperate(item.id) &&
-        !(state.canTriage === true && isThreadTriageAction(item.id))
-          ? {
-              ...item,
-              disabled: true,
-              ...(item.children
-                ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
-                : {}),
-            }
-          : item,
-      );
 }
