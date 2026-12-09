@@ -2929,6 +2929,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 threadCanStartHandoff(thread.handoff) &&
                 readCanMoveThreads(threadRef.environmentId),
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+              isBotWorkspace:
+                projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.isBot === true,
               canRename: !fromSearch,
               supports: {
                 settlement: configLoaded,

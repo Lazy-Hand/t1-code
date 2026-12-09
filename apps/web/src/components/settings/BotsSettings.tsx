@@ -6,7 +6,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
-import { msg, part, plural, T, useGT, Var } from "gt-react";
+import { msg, part, plural, T, useGT } from "gt-react";
 import {
   BotIcon,
   BrainIcon,
@@ -19,6 +19,7 @@ import {
 import { useState } from "react";
 
 import { ProjectFavicon } from "~/components/ProjectFavicon";
+import { BotDeleteDialog } from "~/components/bots/BotDeleteDialog";
 import { BotMemoryDrawer } from "~/components/bots/BotMemoryDrawer";
 import { CreateBotDialog } from "~/components/bots/CreateBotDialog";
 import { EditBotDialog } from "~/components/bots/EditBotDialog";
@@ -29,17 +30,7 @@ import {
   useBotSummaries,
   type ScopedBotSummary,
 } from "~/components/bots/useBots";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
@@ -166,7 +157,7 @@ export function BotsSettings() {
   const search = useSearch({ from: "/_chat/settings/bots" });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { capableEnvironmentIds, entries, loading } = useBotSummaries();
-  const { openBotHomeChat, consolidateBotMemory, deleteBot, openThread } = useBotCommands();
+  const { openBotHomeChat, consolidateBotMemory, openThread } = useBotCommands();
 
   const defaultBotEnvId =
     (primaryEnvironmentId && capableEnvironmentIds.includes(primaryEnvironmentId)
@@ -179,8 +170,6 @@ export function BotsSettings() {
   const [memoryTarget, setMemoryTarget] = useState<ScopedBotSummary | null>(null);
   const [editTarget, setEditTarget] = useState<ScopedBotSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScopedBotSummary | null>(null);
-  const [deleteFiles, setDeleteFiles] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [consolidatingKey, setConsolidatingKey] = useState<string | null>(null);
 
   const handleConsolidate = async (entry: ScopedBotSummary) => {
@@ -199,33 +188,6 @@ export function BotsSettings() {
       toastManager.add({
         type: "error",
         title: m(msg("Could not start memory consolidation")),
-        description: formatFailureMessage(squashAtomCommandFailure(result)),
-      });
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (deleteTarget === null || deleting) return;
-    setDeleting(true);
-    const result = await deleteBot({
-      environmentId: deleteTarget.environmentId,
-      input: { projectId: deleteTarget.bot.projectId, deleteFiles },
-    });
-    setDeleting(false);
-    if (AsyncResult.isSuccess(result)) {
-      toastManager.add({
-        type: "success",
-        title: m(msg("Bot removed")),
-        description: deleteTarget.bot.title,
-      });
-      setDeleteTarget(null);
-      setDeleteFiles(false);
-      return;
-    }
-    if (!isAtomCommandInterrupted(result)) {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not delete bot")),
         description: formatFailureMessage(squashAtomCommandFailure(result)),
       });
     }
@@ -298,10 +260,7 @@ export function BotsSettings() {
               onOpenMemory={() => setMemoryTarget(entry)}
               onConsolidate={() => void handleConsolidate(entry)}
               onEdit={() => setEditTarget(entry)}
-              onRequestDelete={() => {
-                setDeleteFiles(false);
-                setDeleteTarget(entry);
-              }}
+              onRequestDelete={() => setDeleteTarget(entry)}
             />
           ))
         )}
@@ -339,60 +298,29 @@ export function BotsSettings() {
           onOpenChange={(open) => {
             if (!open) setEditTarget(null);
           }}
-          entry={editTarget}
+          bot={{
+            environmentId: editTarget.environmentId,
+            projectId: editTarget.bot.projectId,
+            title: editTarget.bot.title,
+            workspaceRoot: editTarget.bot.workspaceRoot,
+            projectIcon: editTarget.bot.projectIcon,
+          }}
         />
       ) : null}
 
-      <AlertDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !deleting) {
-            setDeleteTarget(null);
-            setDeleteFiles(false);
-          }
-        }}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <T>
-                Delete <Var>{deleteTarget?.bot.title ?? ""}</Var>?
-              </T>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              <T>
-                This removes the bot project and its threads from T3 Code. Optionally delete its
-                markdown workspace folder from disk as well.
-              </T>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="px-6 pb-4">
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={deleteFiles}
-                onCheckedChange={(checked) => setDeleteFiles(checked === true)}
-              />
-              <span>
-                <T>Also delete bot files on disk</T>
-              </span>
-            </label>
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button type="button" variant="ghost" disabled={deleting} />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleting}
-              onClick={() => void handleConfirmDelete()}
-            >
-              {deleting ? <Spinner /> : null}
-              <T>Delete bot</T>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      {deleteTarget !== null ? (
+        <BotDeleteDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null);
+          }}
+          bot={{
+            environmentId: deleteTarget.environmentId,
+            projectId: deleteTarget.bot.projectId,
+            title: deleteTarget.bot.title,
+          }}
+        />
+      ) : null}
     </SettingsPageContainer>
   );
 }

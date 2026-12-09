@@ -24,6 +24,7 @@ import {
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
+  type BotChatMenuKind,
   type ThreadActionMenuId,
 } from "../components/threadActionMenu.logic";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
@@ -75,8 +76,10 @@ export function useThreadActionMenu(input: {
   readonly onStartRename?: (() => void) | undefined;
   readonly onFind?: ((threadRef: ScopedThreadRef) => void) | undefined;
   readonly canShareWithGuest: boolean;
+  /** Set for bot chats, which keep a short menu; resolved lazily when the kind needs a fetch. */
+  readonly botChatKind?: BotChatMenuKind | (() => BotChatMenuKind) | undefined;
 }) {
-  const { threadRef, projectCwd, onStartRename, onFind, canShareWithGuest } = input;
+  const { threadRef, projectCwd, onStartRename, onFind, canShareWithGuest, botChatKind } = input;
   const router = useRouter();
   const projects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -162,6 +165,13 @@ export function useThreadActionMenu(input: {
       canContinueElsewhere:
         threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+      isBotWorkspace:
+        projects.find(
+          (candidate) =>
+            candidate.environmentId === threadRef.environmentId &&
+            candidate.id === thread.projectId,
+        )?.isBot === true,
+      botChatKind,
     });
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();

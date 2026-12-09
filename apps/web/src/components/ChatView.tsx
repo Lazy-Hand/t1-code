@@ -1,7 +1,9 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, msg, plural, part as gtPart } from "gt-react";
+import { BrainIcon } from "lucide-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { BotMemoryDrawer } from "./bots/BotMemoryDrawer";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -367,6 +369,8 @@ import {
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
 import { ThreadRunCommandsControl } from "./chat/ThreadRunCommands";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { Toggle } from "./ui/toggle";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -1347,6 +1351,10 @@ export default function ChatView(props: ChatViewProps) {
       ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
       : null;
   const activeProject = useProject(activeProjectRef);
+  const [botMemoryProjectKey, setBotMemoryProjectKey] = useState<string | null>(null);
+  const activeBotProjectKey =
+    activeProject?.isBot === true ? `${activeProject.environmentId}:${activeProject.id}` : null;
+  const botMemoryOpen = activeBotProjectKey !== null && botMemoryProjectKey === activeBotProjectKey;
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
@@ -3823,7 +3831,29 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
-    leadingControls: <ThreadRunCommandsControl />,
+    leadingControls: (
+      <>
+        {activeBotProjectKey !== null ? (
+          <SharedTooltipTrigger
+            render={<span className="flex shrink-0" />}
+            label={gt({ context: "bot memory button" })`Memory`}
+            side="bottom"
+          >
+            <Toggle
+              className="shrink-0 [-webkit-app-region:no-drag]"
+              pressed={botMemoryOpen}
+              onPressedChange={(open) => setBotMemoryProjectKey(open ? activeBotProjectKey : null)}
+              aria-label={gt({ context: "bot memory button" })`Memory`}
+              variant="ghost"
+              size="sm"
+            >
+              <BrainIcon className="size-4" />
+            </Toggle>
+          </SharedTooltipTrigger>
+        ) : null}
+        <ThreadRunCommandsControl />
+      </>
+    ),
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
@@ -4680,6 +4710,17 @@ export default function ChatView(props: ChatViewProps) {
         threadKey={routeThreadKey}
         onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
       />
+      {botMemoryOpen && activeProject?.isBot === true ? (
+        <BotMemoryDrawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setBotMemoryProjectKey(null);
+          }}
+          environmentId={activeProject.environmentId}
+          projectId={activeProject.id}
+          projectTitle={activeProject.title}
+        />
+      ) : null}
     </div>
   );
   return (

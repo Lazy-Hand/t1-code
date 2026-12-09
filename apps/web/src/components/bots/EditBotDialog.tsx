@@ -2,6 +2,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectIconOverride, ProjectId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT } from "gt-react";
 import { BotIcon } from "lucide-react";
@@ -26,25 +27,33 @@ import { Label } from "~/components/ui/label";
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
-import { formatFailureMessage, useBotCommands, type ScopedBotSummary } from "./useBots";
+import { formatFailureMessage, useBotCommands } from "./useBots";
+
+export interface EditableBot {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly projectIcon: ProjectIconOverride | null;
+}
 
 export function EditBotDialog(props: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly entry: ScopedBotSummary;
+  readonly bot: EditableBot;
 }) {
   const gt = useGT();
-  const { bot, environmentId } = props.entry;
+  const { environmentId, projectId, workspaceRoot } = props.bot;
   const { updateBot } = useBotCommands();
 
-  const [name, setName] = useState(bot.title);
-  const [icon, setIcon] = useState(bot.projectIcon);
+  const [name, setName] = useState(props.bot.title);
+  const [icon, setIcon] = useState(props.bot.projectIcon);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const trimmedName = name.trim();
-  const titleChanged = trimmedName !== bot.title;
-  const iconChanged = JSON.stringify(icon) !== JSON.stringify(bot.projectIcon);
+  const titleChanged = trimmedName !== props.bot.title;
+  const iconChanged = JSON.stringify(icon) !== JSON.stringify(props.bot.projectIcon);
   const canSave = trimmedName.length > 0 && (titleChanged || iconChanged) && !saving;
 
   const handleSave = async () => {
@@ -53,7 +62,7 @@ export function EditBotDialog(props: {
     const result = await updateBot({
       environmentId,
       input: {
-        projectId: bot.projectId,
+        projectId,
         ...(titleChanged ? { title: trimmedName } : {}),
         ...(iconChanged ? { projectIcon: icon } : {}),
       },
@@ -135,8 +144,8 @@ export function EditBotDialog(props: {
                   <ProjectFavicon
                     project={{
                       environmentId,
-                      workspaceRoot: bot.workspaceRoot,
-                      title: trimmedName.length > 0 ? trimmedName : bot.title,
+                      workspaceRoot,
+                      title: trimmedName.length > 0 ? trimmedName : props.bot.title,
                       faviconPath: null,
                       projectIcon: icon,
                     }}
@@ -178,7 +187,7 @@ export function EditBotDialog(props: {
       {iconPickerOpen ? (
         <ProjectIconPickerDialog
           current={icon}
-          projectName={trimmedName.length > 0 ? trimmedName : bot.title}
+          projectName={trimmedName.length > 0 ? trimmedName : props.bot.title}
           open
           onOpenChange={setIconPickerOpen}
           onSelect={setIcon}
