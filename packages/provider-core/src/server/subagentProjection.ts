@@ -64,9 +64,11 @@ export function makeSubagentChildThread(input: {
   readonly creationSource: OrchestrationV2CreationSource;
 }): OrchestrationV2AppThread {
   // The remote parent delegated the parent thread, not its subagents.
+  // Nor does a subagent take part in its parent's move.
   const {
     delegatedFrom: _delegatedFrom,
     delegatedBotProjectId: _delegatedBotProjectId,
+    handoff: _handoff,
     ...inherited
   } = input.parentThread;
   return {

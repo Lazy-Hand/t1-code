@@ -505,7 +505,7 @@ const make = Effect.gen(function* () {
         );
         yield* writeMetadata(claimed.folder, metadata);
         yield* commitBotFiles(claimed.folder, "chore(bot): initialize");
-      }).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : removeFolder)));
+      }).pipe(Effect.onError(() => removeFolder));
 
       const bootstrapped = yield* projects
         .bootstrap({
