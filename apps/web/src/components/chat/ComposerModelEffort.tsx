@@ -792,9 +792,11 @@ function ComposerEffortBar(props: { traits: TraitsSelectionInput }) {
       >
         <div
           aria-hidden="true"
-          className="effort-stream-fill pointer-events-none absolute inset-y-0 left-0 rounded-full transition-[width] duration-200 ease-out"
+          className="pointer-events-none absolute inset-y-0 left-0 overflow-hidden rounded-full bg-effort duration-200 ease-out motion-safe:transition-[width] motion-reduce:transition-none"
           style={{ width: `${fillPercent}%` }}
-        />
+        >
+          <span key={currentId} className="effort-stream-sheen absolute inset-y-0 left-0 w-1/2" />
+        </div>
         {choices.map((option, index) => {
           const selected = option.id === currentId;
           return (
@@ -833,9 +835,8 @@ function ComposerEffortBar(props: { traits: TraitsSelectionInput }) {
         })}
         <div
           aria-hidden="true"
-          className="effort-stream-pill pointer-events-none absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
+          className="pointer-events-none absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center rounded-full bg-background px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-foreground/10"
         >
-          <span className="size-2.5 rounded-full border-2 border-current opacity-85" />
           <span>{selectedOption.label}</span>
         </div>
       </div>
